@@ -500,7 +500,7 @@ class TrashBackend implements ITrashBackend {
 	/**
 	 * @param list<FolderDefinitionWithPermissions> $folders
 	 */
-	private function getTrashItemForFolders(IUser $user, array $folders, string $name): ?ITrashItem {
+	private function getTrashItemForFolders(IUser $user, array $folders, string $name): ?GroupTrashItem {
 		$folderIds = array_map(fn (FolderDefinitionWithPermissions $folder): int => $folder->id, $folders);
 		$strippedName = pathinfo($name, PATHINFO_FILENAME);
 		$rows = $this->trashManager->listTrashItemForFolders($folderIds, $strippedName);
@@ -596,7 +596,28 @@ class TrashBackend implements ITrashBackend {
 			foreach ($folders as $folder) {
 				$trashFolder = $this->setupTrashFolder($folder, $user);
 				if ($path = $trashFolder->getStorage()->getCache()->getPathById($fileId)) {
-					return $trashFolder->get($path);
+					$node = $trashFolder->get($path);
+					$infos = $this->trashManager->getTrashItemForFileId($fileId);
+					$pathParts = pathinfo($node->getName());
+					$timestamp = (int)substr($pathParts['extension'] ?? '', 1);
+
+					$deletedBy = $infos['deleted_by'] ?? '';
+
+					$trashItem = new GroupTrashItem(
+						$this,
+						$infos['original_location'],
+						$timestamp,
+						'/' . $folder->id . '/' . $node->getName(),
+						$node,
+						$user,
+						$folder->mountPoint,
+						$this->userManager->get($deletedBy),
+						$folder,
+					);
+					if (!$this->userHasAccessToItem($trashItem)) {
+						continue;
+					}
+					return $node;
 				}
 			}
 			return null;
