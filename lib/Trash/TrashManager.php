@@ -7,12 +7,44 @@
 namespace OCA\GroupFolders\Trash;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\NotFoundException;
 use OCP\IDBConnection;
 
 class TrashManager {
 	public function __construct(
 		private IDBConnection $connection,
 	) {
+	}
+
+	/**
+	 * @return array{trash_id: int, name: string, deleted_time: int, original_location: string, folder_id: int, file_id: int, deleted_by: ?string}
+	 */
+	public function getTrashItemForFileId(int $fileId): array {
+		$query = $this->connection->getQueryBuilder();
+
+		$query->select(['trash_id', 'name', 'deleted_time', 'original_location', 'folder_id', 'file_id', 'deleted_by'])
+			->from('group_folders_trash')
+			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId)));
+
+		/** @var list<array{trash_id: int|string, name: string, deleted_time: int|string, original_location: string, folder_id: int|string, file_id: null|int|string, deleted_by: ?string}> $rows */
+		$rows = $query->executeQuery()->fetchAll();
+
+		if (count($rows) > 1) {
+			throw new \Exception('Found several lines for the same file_id in oc_group_folders_trash');
+		} elseif (count($rows) <= 0) {
+			throw new NotFoundException();
+		}
+
+		$row = $rows[0];
+		return [
+			'trash_id' => (int)$row['trash_id'],
+			'name' => $row['name'],
+			'deleted_time' => (int)$row['deleted_time'],
+			'original_location' => $row['original_location'],
+			'folder_id' => (int)$row['folder_id'],
+			'file_id' => (int)$row['file_id'],
+			'deleted_by' => $row['deleted_by'] ?? null,
+		];
 	}
 
 	/**

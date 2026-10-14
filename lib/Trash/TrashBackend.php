@@ -411,7 +411,7 @@ class TrashBackend implements ITrashBackend {
 		}
 	}
 
-	private function getUnJailedPath(Node $node): string {
+	private function getUnJailedPath(FileInfo $node): string {
 		$storage = $node->getStorage();
 		$path = $node->getInternalPath();
 		while ($storage->instanceOfStorage(Jail::class)) {
@@ -526,16 +526,57 @@ class TrashBackend implements ITrashBackend {
 
 			$absolutePath = $this->appFolder->getMountPoint()->getMountPoint() . $path;
 			$relativePath = $trashFolder->getRelativePath($absolutePath);
-			[, $folderId, $nameAndTime] = explode('/', $relativePath);
+			[, $folderId, $_] = explode('/', $relativePath);
+			$folder = $this->folderManager->getFolder($folderId);
+			if ($folder === null) {
+				return null;
+			}
 
-			if ($this->userHasAccessToFolder($user, (int)$folderId) && $this->userHasAccessToPath($user, $absolutePath)) {
-				return $trashFolder->get($relativePath);
+			$node = $trashFolder->get($relativePath);
+
+			$infos = $this->trashManager->getTrashItemForFileId($fileId);
+			$pathParts = pathinfo($node->getName());
+			$timestamp = (int)substr($pathParts['extension'] ?? '', 1);
+
+			$deletedBy = $infos['deleted_by'] ?? '';
+
+			$trashItem = new GroupTrashItem(
+				$this,
+				$infos['original_location'],
+				$timestamp,
+				'/' . $folderId . '/' . $node->getName(),
+				$node,
+				$user,
+				$folder['mount_point'],
+				$this->userManager->get($deletedBy),
+			);
+			if ($this->userHasAccessToItem($trashItem)) {
+				return $node;
 			} else {
 				return null;
 			}
 		} catch (NotFoundException) {
 			return null;
 		}
+	}
+
+	private function userHasAccessToItem(
+		GroupTrashItem $item,
+		int $permission = Constants::PERMISSION_READ,
+		string $pathInsideItem = '',
+	): bool {
+		try {
+			$aclManager = $this->aclManagerFactory->getACLManager($item->getUser());
+			$trashPath = $this->getUnJailedPath($item->getFileInfo()) . $pathInsideItem;
+			$activePermissions = $aclManager->getACLPermissionsForPath($trashPath);
+			$originalPath = $item->getFileInfo()->getPath() . '/' . $item->getInternalOriginalLocation() . $pathInsideItem;
+			$originalLocationPermissions = $aclManager->getACLPermissionsForPath($originalPath);
+		} catch (\Exception $e) {
+			$this->logger->warning("Failed to get permissions for {$item->getPath()}", ['exception' => $e]);
+			return false;
+		}
+
+		return (bool)($activePermissions & $permission & $originalLocationPermissions);
 	}
 
 	public function cleanTrashFolder(int $folderid): void {
