@@ -279,4 +279,8 @@ class ACLManager {
 			return false;
 		}));
 	}
+
+	public function flush(): void {
+		$this->ruleCache->clear();
+	}
 }

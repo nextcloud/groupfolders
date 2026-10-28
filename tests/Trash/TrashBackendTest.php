@@ -42,6 +42,7 @@ class TrashBackendTest extends TestCase {
 	private FolderManager $folderManager;
 	private ACLManager $aclManager;
 	private RuleManager $ruleManager;
+	private ACLManagerFactory $aclManagerFactory;
 	private int $folderId;
 	private Folder $managerUserFolder;
 	private Folder $normalUserFolder;
@@ -68,6 +69,7 @@ class TrashBackendTest extends TestCase {
 		$aclManagerFactory = \OCP\Server::get(ACLManagerFactory::class);
 		$this->aclManager = $aclManagerFactory->getACLManager($this->managerUser);
 		$this->ruleManager = \OCP\Server::get(RuleManager::class);
+		$this->aclManagerFactory = Server::get(ACLManagerFactory::class);
 
 		$this->folderId = $this->folderManager->createFolder($this->folderName);
 		$this->folderManager->addApplicableGroup($this->folderId, 'gf_manager');
@@ -207,13 +209,24 @@ class TrashBackendTest extends TestCase {
 
 		// only the manager can see the deleted child
 		$this->assertCount(1, $this->trashBackend->listTrashRoot($this->managerUser));
+		$trashFileItem = $this->trashBackend->listTrashRoot($this->managerUser)[0];
+		$this->assertNotNull($this->trashBackend->getTrashRootItem($this->managerUser, basename($trashFileItem->getTrashPath())));
+		$this->assertNotNull($this->trashBackend->getTrashNodeById($this->managerUser, $child->getId()));
 		$this->assertCount(0, $this->trashBackend->listTrashRoot($this->normalUser));
+		$this->assertNull($this->trashBackend->getTrashRootItem($this->normalUser, basename($trashFileItem->getTrashPath()))?->getTrashPath());
+		$this->assertNull($this->trashBackend->getTrashNodeById($this->normalUser, $child->getId())?->getName());
 
 		$this->trashBackend->moveToTrash($parent->getStorage(), $parent->getInternalPath());
+		$this->aclManagerFactory->getACLManager($this->managerUser)->flush();
+		$this->aclManagerFactory->getACLManager($this->normalUser)->flush();
 
 		// only the manager can see the deleted child, both can see the deleted parent
 		$this->assertCount(2, $this->trashBackend->listTrashRoot($this->managerUser));
+		$this->assertNotNull($this->trashBackend->getTrashRootItem($this->managerUser, basename($trashFileItem->getTrashPath())));
+		$this->assertNotNull($this->trashBackend->getTrashNodeById($this->managerUser, $child->getId()));
 		$this->assertCount(1, $this->trashBackend->listTrashRoot($this->normalUser));
+		$this->assertNull($this->trashBackend->getTrashRootItem($this->normalUser, basename($trashFileItem->getTrashPath()))?->getTrashPath());
+		$this->assertNull($this->trashBackend->getTrashNodeById($this->normalUser, $child->getId())?->getName());
 
 		$this->logout();
 	}
