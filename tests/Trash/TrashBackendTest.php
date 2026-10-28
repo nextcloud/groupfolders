@@ -13,6 +13,7 @@ use OC\Files\SetupManager;
 use OC\Group\Database;
 use OCA\Files_Trashbin\Expiration;
 use OCA\Files_Trashbin\Trash\ITrashItem;
+use OCA\GroupFolders\ACL\ACLManagerFactory;
 use OCA\GroupFolders\ACL\Rule;
 use OCA\GroupFolders\ACL\RuleManager;
 use OCA\GroupFolders\ACL\UserMapping\UserMapping;
@@ -49,6 +50,7 @@ class TrashBackendTest extends TestCase {
 	private FolderManager $folderManager;
 	private TrashManager $trashManager;
 	private RuleManager $ruleManager;
+	private ACLManagerFactory $aclManagerFactory;
 	private int $folderId;
 	private Folder $managerUserFolder;
 	private Folder $normalUserFolder;
@@ -76,6 +78,7 @@ class TrashBackendTest extends TestCase {
 		$this->trashManager = Server::get(TrashManager::class);
 		$this->folderManager = Server::get(FolderManager::class);
 		$this->ruleManager = Server::get(RuleManager::class);
+		$this->aclManagerFactory = Server::get(ACLManagerFactory::class);
 
 		$this->folderId = $this->folderManager->createFolder($this->folderName);
 		$this->folderManager->addApplicableGroup($this->folderId, 'gf_manager');
@@ -240,13 +243,24 @@ class TrashBackendTest extends TestCase {
 
 		// only the manager can see the deleted child
 		$this->assertCount(1, $this->trashBackend->listTrashRoot($this->managerUser));
+		$trashFileItem = $this->trashBackend->listTrashRoot($this->managerUser)[0];
+		$this->assertNotNull($this->trashBackend->getTrashRootItem($this->managerUser, basename($trashFileItem->getTrashPath())));
+		$this->assertNotNull($this->trashBackend->getTrashNodeById($this->managerUser, $child->getId()));
 		$this->assertCount(0, $this->trashBackend->listTrashRoot($this->normalUser));
+		$this->assertNull($this->trashBackend->getTrashRootItem($this->normalUser, basename($trashFileItem->getTrashPath()))?->getTrashPath());
+		$this->assertNull($this->trashBackend->getTrashNodeById($this->normalUser, $child->getId())?->getName());
 
 		$this->trashBackend->moveToTrash($parent->getStorage(), $parent->getInternalPath());
+		$this->aclManagerFactory->getACLManager($this->managerUser)->flush();
+		$this->aclManagerFactory->getACLManager($this->normalUser)->flush();
 
 		// only the manager can see the deleted child, both can see the deleted parent
 		$this->assertCount(2, $this->trashBackend->listTrashRoot($this->managerUser));
+		$this->assertNotNull($this->trashBackend->getTrashRootItem($this->managerUser, basename($trashFileItem->getTrashPath())));
+		$this->assertNotNull($this->trashBackend->getTrashNodeById($this->managerUser, $child->getId()));
 		$this->assertCount(1, $this->trashBackend->listTrashRoot($this->normalUser));
+		$this->assertNull($this->trashBackend->getTrashRootItem($this->normalUser, basename($trashFileItem->getTrashPath()))?->getTrashPath());
+		$this->assertNull($this->trashBackend->getTrashNodeById($this->normalUser, $child->getId())?->getName());
 
 		$this->logout();
 	}
