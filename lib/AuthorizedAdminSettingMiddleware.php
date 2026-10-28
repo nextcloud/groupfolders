@@ -47,7 +47,9 @@ class AuthorizedAdminSettingMiddleware extends Middleware {
 
 		if ($this->delegatedService->hasOnlyApiAccess()
 			&& ($user = $this->userSession->getUser()) !== null
-			&& ($id = $this->request->getParam('id')) !== null) {
+			&& ($id = $this->request->getParam('id')) !== null
+			&& (array_any($method->getParameters(), fn (\ReflectionParameter $parameter) => $parameter->getName() === 'id'))
+		) {
 			/** @var string $id */
 			if ($this->folderManager->canManageACL((int)$id, $user)) {
 				return;
