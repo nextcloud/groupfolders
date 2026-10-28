@@ -38,6 +38,9 @@ use OCP\IUserManager;
 use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @psalm-import-type TrashItemData from TrashManager
+ */
 class TrashBackend implements ITrashBackend {
 	private ?VersionsBackend $versionsBackend = null;
 
@@ -358,10 +361,6 @@ class TrashBackend implements ITrashBackend {
 		return $result;
 	}
 
-	private function userHasAccessToFolder(IUser $user, int $folderId): bool {
-		return $this->folderManager->getFoldersForUser($user, $folderId) !== [];
-	}
-
 	private function userHasAccessToItem(
 		GroupTrashItem $item,
 		int $permission = Constants::PERMISSION_READ,
@@ -379,23 +378,6 @@ class TrashBackend implements ITrashBackend {
 		}
 
 		return (bool)($activePermissions & $permission & $originalLocationPermissions);
-	}
-
-	private function userHasAccessToPath(
-		int $storageId,
-		IUser $user,
-		string $path,
-		int $permission = Constants::PERMISSION_READ,
-	): bool {
-		try {
-			$activePermissions = $this->aclManagerFactory->getACLManager($user)
-				->getACLPermissionsForPath($storageId, $path);
-		} catch (\Exception $e) {
-			$this->logger->warning("Failed to get permissions for {$path}", ['exception' => $e]);
-			return false;
-		}
-
-		return (bool)($activePermissions & $permission);
 	}
 
 	private function getNodeForTrashItem(IUser $user, ITrashItem $trashItem): ?Node {
@@ -457,17 +439,36 @@ class TrashBackend implements ITrashBackend {
 	}
 
 	/**
-	 * @param list<FolderDefinitionWithPermissions> $folders
-	 * @return list<ITrashItem>
+	 * @param array<string, TrashItemData> $indexedRows
+	 */
+	private function nodeToTrashItem(Node $item, IUser $user, FolderDefinitionWithPermissions $folder, array $indexedRows): GroupTrashItem {
+		$pathParts = pathinfo($item->getName());
+		$timestamp = (int)substr($pathParts['extension'], 1);
+		$name = $pathParts['filename'];
+		$key = $folder->id . '/' . $name . '/' . $timestamp;
+
+		$originalLocation = isset($indexedRows[$key]) ? $indexedRows[$key]['original_location'] : '';
+		$deletedBy = isset($indexedRows[$key]) ? $indexedRows[$key]['deleted_by'] : '';
+
+		return new GroupTrashItem(
+			$this,
+			$originalLocation,
+			$timestamp,
+			'/' . $folder->id . '/' . $item->getName(),
+			$item,
+			$user,
+			$folder->mountPoint,
+			$this->userManager->get($deletedBy),
+			$folder,
+		);
+	}
+
+	/**
+	 * @param array<string, TrashItemData> $indexedRows
 	 */
 	private function getTrashForFolders(IUser $user, array $folders): array {
 		$folderIds = array_map(fn (FolderDefinitionWithPermissions $folder): int => $folder->id, $folders);
-		$rows = $this->trashManager->listTrashForFolders($folderIds);
-		$indexedRows = [];
-		foreach ($rows as $row) {
-			$key = $row['folder_id'] . '/' . $row['name'] . '/' . $row['deleted_time'];
-			$indexedRows[$key] = $row;
-		}
+		$indexedRows = $this->trashManager->listTrashForFolders($folderIds);
 
 		$items = [];
 		foreach ($folders as $folder) {
@@ -479,26 +480,8 @@ class TrashBackend implements ITrashBackend {
 			$userCanManageAcl = $this->folderManager->canManageACL($folder->id, $user, true);
 			$this->aclManagerFactory->getACLManager($user)->preloadRulesForFolder($folder->storageId, $trashFolder->getId());
 
-			$itemsForFolder = array_map(function (Node $item) use ($user, $folder, $indexedRows) {
-				$pathParts = pathinfo($item->getName());
-				$timestamp = (int)substr($pathParts['extension'], 1);
-				$name = $pathParts['filename'];
-				$key = $folder->id . '/' . $name . '/' . $timestamp;
-
-				$originalLocation = isset($indexedRows[$key]) ? $indexedRows[$key]['original_location'] : '';
-				$deletedBy = isset($indexedRows[$key]) ? $indexedRows[$key]['deleted_by'] : '';
-
-				return new GroupTrashItem(
-					$this,
-					$originalLocation,
-					$timestamp,
-					'/' . $folder->id . '/' . $item->getName(),
-					$item,
-					$user,
-					$folder->mountPoint,
-					$this->userManager->get($deletedBy),
-					$folder,
-				);
+			$itemsForFolder = array_map(function (Node $item) use ($user, $folder, $indexedRows): GroupTrashItem {
+				return $this->nodeToTrashItem($item, $user, $folder, $indexedRows);
 			}, $content);
 			$originalLocations = array_map(fn (GroupTrashItem $item): string => $item->getOriginalLocation(), $itemsForFolder);
 			$itemsByOriginalLocation = array_combine($originalLocations, $itemsForFolder);
