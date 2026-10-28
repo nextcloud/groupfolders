@@ -407,7 +407,7 @@ class TrashBackendTest extends TestCase {
 		// TrashBackend::updateTrashedChildren
 		$this->trashManager->updateTrashedChildren($this->folderId, $folder2Id, 'foo.txt', 'foo.txt');
 
-		$rows = $this->trashManager->listTrashForFolders([$folder2Id]);
+		$rows = array_values($this->trashManager->listTrashForFolders([$folder2Id]));
 		$this->assertCount(1, $rows);
 		$this->assertSame('foo.txt', $rows[0]['name']);
 
