@@ -7,11 +7,8 @@
 namespace OCA\GroupFolders\Trash;
 
 use OC\Encryption\Exceptions\DecryptionFailedException;
-use OC\Files\ObjectStore\ObjectStoreStorage;
-use OC\Files\Storage\Wrapper\Encryption;
 use OC\Files\Storage\Wrapper\Jail;
 use OCA\Files_Trashbin\Expiration;
-use OCA\Files_Trashbin\Storage;
 use OCA\Files_Trashbin\Trash\ITrashBackend;
 use OCA\Files_Trashbin\Trash\ITrashItem;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
@@ -357,7 +354,7 @@ class TrashBackend implements ITrashBackend {
 		if (!$trashItem instanceof GroupTrashItem) {
 			return null;
 		}
-		
+
 		[, $folderId, $path] = explode('/', $trashItem->getTrashPath(), 3);
 		$folderId = (int)$folderId;
 		$folders = $this->folderManager->getFoldersForUser($user);
@@ -567,47 +564,63 @@ class TrashBackend implements ITrashBackend {
 		return $parentPaths;
 	}
 
+	/**
+	 * @param array<string, TrashItemData> $indexedRows
+	 * @return array<string, GroupTrashItem>
+	 */
+	private function getTrashItemsByOriginalLocation(IUser $user, FolderDefinitionWithPermissions $folder, array $indexedRows, Folder $trashFolder): array {
+		$itemsForFolder = array_filter(array_map(function (array $item) use ($user, $folder, $indexedRows, $trashFolder): ?GroupTrashItem {
+			if ($item['folder_id'] !== $folder->id) {
+				return null;
+			}
+
+			try {
+				$node = $trashFolder->get($item['name'] . '.d' . $item['deleted_time']);
+				return $this->nodeToTrashItem($node, $user, $folder, $indexedRows);
+			} catch (NotFoundException) {
+				return null;
+			}
+		}, $indexedRows));
+
+		$originalLocations = array_map(fn (GroupTrashItem $item): string => $item->getOriginalLocation(), $itemsForFolder);
+		return array_combine($originalLocations, $itemsForFolder);
+	}
+
 	public function getTrashNodeById(IUser $user, int $fileId): ?Node {
+		$folders = $this->folderManager->getFoldersForUser($user);
+		$folderIds = array_map(fn (FolderDefinition $folder) => $folder->id, $folders);
+
+		$infos = $this->trashManager->getTrashItemForFileId($fileId);
+		$key = $infos['folder_id'] . '/' . $infos['name'] . '/' . $infos['deleted_time'];
+		$indexedRows = array_merge(
+			[$key => $infos],
+			$this->trashManager->getOriginalParentsForFolders($folderIds, [$infos['original_location']]),
+		);
+
 		try {
-			/** @var Folder $trashFolder */
-			$trashFolder = $this->appFolder->get('trash');
-			$storage = $this->appFolder->getStorage();
-			$path = $storage->getCache()->getPathById($fileId);
-			if (!$path) {
-				return null;
+			foreach ($folders as $folder) {
+				$trashFolder = $this->setupTrashFolder($folder, $user);
+				if ($path = $trashFolder->getStorage()->getCache()->getPathById($fileId)) {
+					$node = $trashFolder->get($path);
+					$trashItem = $this->nodeToTrashItem($node, $user, $folder, $indexedRows);
+					if (!$this->userHasAccessToItem($trashItem)) {
+						continue;
+					}
+
+					$itemsByOriginalLocation = $this->getTrashItemsByOriginalLocation($user, $folder, $indexedRows, $trashFolder);
+
+					// if a parent of the original location has also been deleted, we also need to check it based on the now-deleted parent path
+					foreach ($this->getDeletedParentOriginalPaths($trashItem->getOriginalLocation(), $itemsByOriginalLocation) as $parentItem) {
+						$pathInsideParentItem = dirname(substr($trashItem->getInternalOriginalLocation(), strlen($parentItem->getInternalOriginalLocation())));
+						if (!$this->userHasAccessToItem($parentItem, Constants::PERMISSION_READ, $pathInsideParentItem)) {
+							continue 2;
+						}
+					}
+
+					return $node;
+				}
 			}
-
-			$absolutePath = $this->appFolder->getMountPoint()->getMountPoint() . $path;
-			$relativePath = $trashFolder->getRelativePath($absolutePath);
-			[, $folderId, $_] = explode('/', $relativePath);
-			$folder = $this->folderManager->getFolder($folderId);
-			if ($folder === null) {
-				return null;
-			}
-
-			$node = $trashFolder->get($relativePath);
-
-			$infos = $this->trashManager->getTrashItemForFileId($fileId);
-			$pathParts = pathinfo($node->getName());
-			$timestamp = (int)substr($pathParts['extension'] ?? '', 1);
-
-			$deletedBy = $infos['deleted_by'] ?? '';
-
-			$trashItem = new GroupTrashItem(
-				$this,
-				$infos['original_location'],
-				$timestamp,
-				'/' . $folderId . '/' . $node->getName(),
-				$node,
-				$user,
-				$folder['mount_point'],
-				$this->userManager->get($deletedBy),
-			);
-			if ($this->userHasAccessToItem($trashItem)) {
-				return $node;
-			} else {
-				return null;
-			}
+			return null;
 		} catch (NotFoundException) {
 			return null;
 		}

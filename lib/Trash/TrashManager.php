@@ -50,6 +50,35 @@ class TrashManager {
 	}
 
 	/**
+	 * @param int[] $folderIds
+	 * @param string[] $originalPaths
+	 * @return array<string, TrashItemData> indexed by "$folderId/$name/$deletedTime"
+	 */
+	public function getOriginalParentsForFolders(array $folderIds, array $originalPaths): array {
+		$parents = [];
+		foreach ($originalPaths as $originalPath) {
+			while ($originalPath !== '') {
+				$originalPath = dirname($originalPath);
+				if ($originalPath === '.') {
+					$originalPath = '';
+				}
+				$parents[] = $originalPath;
+			}
+		}
+
+		$query = $this->connection->getQueryBuilder();
+
+		$query->select(['trash_id', 'name', 'deleted_time', 'original_location', 'folder_id', 'file_id', 'deleted_by'])
+			->from('group_folders_trash')
+			->where($query->expr()->in('folder_id', $query->createNamedParameter($folderIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($query->expr()->in('original_location', $query->createNamedParameter($parents, IQueryBuilder::PARAM_STR_ARRAY)));
+
+		/** @var list<TrashRow> $rows */
+		$rows = $query->executeQuery()->fetchAll();
+		return $this->rowsToTrashItems($rows);
+	}
+
+	/**
 	 * @return TrashItemData
 	 */
 	public function getTrashItemForFileId(int $fileId): array {
