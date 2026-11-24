@@ -12,11 +12,13 @@ use Icewind\Streams\IteratorDirectory;
 use OC\Files\Storage\Wrapper\Wrapper;
 use OCP\Constants;
 use OCP\Files\Cache\ICache;
+use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Cache\IScanner;
 use OCP\Files\Storage\IConstructableStorage;
 use OCP\Files\Storage\IStorage;
 
 class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
+
 	private ACLManager $aclManager;
 	private bool $inShare;
 
@@ -119,10 +121,28 @@ class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
 	}
 
 	public function copy(string $source, string $target): bool {
+		return $this->copyInner($source, $target, $this->is_dir($source));
+	}
+
+	public function copyInner(string $source, string $target, bool $isDir): bool {
 		$permissions = $this->file_exists($target) ? Constants::PERMISSION_UPDATE : Constants::PERMISSION_CREATE;
-		return $this->checkPermissions($target, $permissions) &&
-			$this->checkPermissions($source, Constants::PERMISSION_READ) &&
-			parent::copy($source, $target);
+		$canCopy = $this->checkPermissions($target, $permissions)
+			&& $this->checkPermissions($source, Constants::PERMISSION_READ);
+		if (!$canCopy) {
+			return false;
+		}
+
+		if ($isDir) {
+			$this->mkdir($target);
+			foreach ($this->getDirectoryContent($source) as $child) {
+				if (!$this->copyInner($source . '/' . $child['name'], $target . '/' . $child['name'], $child['mimetype'] === ICacheEntry::DIRECTORY_MIMETYPE)) {
+					return false;
+				}
+			}
+			return true;
+		} else {
+			return parent::copy($source, $target);
+		}
 	}
 
 	public function touch(string $path, ?int $mtime = null): bool {

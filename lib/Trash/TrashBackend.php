@@ -7,8 +7,11 @@
 namespace OCA\GroupFolders\Trash;
 
 use OC\Encryption\Exceptions\DecryptionFailedException;
+use OC\Files\ObjectStore\ObjectStoreStorage;
+use OC\Files\Storage\Wrapper\Encryption;
 use OC\Files\Storage\Wrapper\Jail;
 use OCA\Files_Trashbin\Expiration;
+use OCA\Files_Trashbin\Storage;
 use OCA\Files_Trashbin\Trash\ITrashBackend;
 use OCA\Files_Trashbin\Trash\ITrashItem;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
@@ -436,7 +439,7 @@ class TrashBackend implements ITrashBackend {
 		$pathParts = pathinfo($item->getName());
 		$timestamp = (int)substr($pathParts['extension'], 1);
 		$name = $pathParts['filename'];
-		$key = $folder['id'] . '/' . $name . '/' . $timestamp;
+		$key = $folder['folder_id'] . '/' . $name . '/' . $timestamp;
 
 		$originalLocation = isset($indexedRows[$key]) ? $indexedRows[$key]['original_location'] : '';
 		$deletedBy = isset($indexedRows[$key]) ? $indexedRows[$key]['deleted_by'] : '';
@@ -445,7 +448,7 @@ class TrashBackend implements ITrashBackend {
 			$this,
 			$originalLocation,
 			$timestamp,
-			'/' . $folder['id'] . '/' . $item->getName(),
+			'/' . $folder['folder_id'] . '/' . $item->getName(),
 			$item,
 			$user,
 			$folder['mount_point'],
@@ -566,11 +569,12 @@ class TrashBackend implements ITrashBackend {
 
 	/**
 	 * @param array<string, TrashItemData> $indexedRows
+	 * @param InternalFolder $folder
 	 * @return array<string, GroupTrashItem>
 	 */
-	private function getTrashItemsByOriginalLocation(IUser $user, FolderDefinitionWithPermissions $folder, array $indexedRows, Folder $trashFolder): array {
+	private function getTrashItemsByOriginalLocation(IUser $user, array $folder, array $indexedRows, Folder $trashFolder): array {
 		$itemsForFolder = array_filter(array_map(function (array $item) use ($user, $folder, $indexedRows, $trashFolder): ?GroupTrashItem {
-			if ($item['folder_id'] !== $folder->id) {
+			if ($item['folder_id'] !== $folder['folder_id']) {
 				return null;
 			}
 
@@ -588,7 +592,7 @@ class TrashBackend implements ITrashBackend {
 
 	public function getTrashNodeById(IUser $user, int $fileId): ?Node {
 		$folders = $this->folderManager->getFoldersForUser($user);
-		$folderIds = array_map(fn (FolderDefinition $folder) => $folder->id, $folders);
+		$folderIds = array_map(fn (array $folder) => $folder['folder_id'], $folders);
 
 		$infos = $this->trashManager->getTrashItemForFileId($fileId);
 		$key = $infos['folder_id'] . '/' . $infos['name'] . '/' . $infos['deleted_time'];
@@ -599,9 +603,12 @@ class TrashBackend implements ITrashBackend {
 
 		try {
 			foreach ($folders as $folder) {
-				$trashFolder = $this->setupTrashFolder($folder, $user);
-				if ($path = $trashFolder->getStorage()->getCache()->getPathById($fileId)) {
-					$node = $trashFolder->get($path);
+				$trashFolder = $this->setupTrashFolder($folder['folder_id'], $user);
+				$cache = $trashFolder->getStorage()->getCache();
+				if ($path = $cache->getPathById($fileId)) {
+					$absolutePath = $this->appFolder->getMountPoint()->getMountPoint() . $path;
+					$relativePath = $trashFolder->getRelativePath($absolutePath);
+					$node = $trashFolder->get($relativePath);
 					$trashItem = $this->nodeToTrashItem($node, $user, $folder, $indexedRows);
 					if (!$this->userHasAccessToItem($trashItem)) {
 						continue;
