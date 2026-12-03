@@ -9,18 +9,25 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\TeamSpace;
 
+use OCA\GroupFolders\Mount\GroupMountPoint;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
+use OCP\Files\NotPermittedException;
 use OCP\IL10N;
 use OCP\IURLGenerator;
+use OCP\Teams\ITeamFolderNodeProvider;
 use OCP\Teams\ITeamFolderProvider;
 use OCP\Teams\Team;
 use OCP\Teams\TeamFolder;
 use OCP\Teams\TeamResource;
 
-class TeamSpaceProvider implements ITeamFolderProvider {
+class TeamSpaceProvider implements ITeamFolderProvider, ITeamFolderNodeProvider {
 	public function __construct(
 		private readonly TeamSpaceService $service,
 		private readonly IL10N $l10n,
 		private readonly IURLGenerator $urlGenerator,
+		private readonly IRootFolder $rootFolder,
 	) {
 	}
 
@@ -42,6 +49,28 @@ class TeamSpaceProvider implements ITeamFolderProvider {
 	#[\Override]
 	public function getTeamFolder(string $teamId): ?TeamFolder {
 		return $this->service->getTeamSpaceForCircle($teamId);
+	}
+
+	#[\Override]
+	public function getTeamFolderNode(string $teamId, string $userId): ?Folder {
+		$teamFolder = $this->getTeamFolder($teamId);
+		if ($teamFolder === null) {
+			return null;
+		}
+
+		try {
+			$node = $this->rootFolder->getUserFolder($userId)->get('/' . $teamFolder->getMountPoint());
+			$mount = $node->getMountPoint();
+			if (!$node instanceof Folder || !$mount instanceof GroupMountPoint
+				|| $mount->getFolderId() !== $teamFolder->getId()
+				|| rtrim($mount->getMountPoint(), '/') !== rtrim($node->getPath(), '/')
+				|| !$node->isReadable()) {
+				return null;
+			}
+			return $node;
+		} catch (NotFoundException|NotPermittedException $e) {
+			return null;
+		}
 	}
 
 	#[\Override]
