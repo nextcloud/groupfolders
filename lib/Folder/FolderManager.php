@@ -934,6 +934,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function createFolder(string $mountPoint, array $options = [], bool $aclDefaultNoPermission = false): int {
+		$mountPoint = $this->trimMountpoint($mountPoint);
 		$query = $this->connection->getQueryBuilder();
 		$seperateStorage = true;
 
