@@ -2,6 +2,7 @@ OC.L10N.register(
     "groupfolders",
     {
     "Group folders" : "Talde-karpetak",
+    "Team folders" : "Talde-karpetak",
     "Unset" : "Kendu ezarpena",
     "Denied (Inherited permission)" : "Ukatua (heredatutako baimena)",
     "Allowed (Inherited permission)" : "Baimenduta (heredatutako baimena)",
