@@ -810,6 +810,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function createFolder(string $mountPoint, array $options = []): int {
+		$mountPoint = $this->trimMountpoint($mountPoint);
 		$query = $this->connection->getQueryBuilder();
 
 		$query->insert('group_folders')
