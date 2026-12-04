@@ -925,7 +925,15 @@ class FolderManagerTest extends TestCase {
 		$this->addToAssertionCount(1);
 	}
 
+	private function allowUnlimitedDefaultQuota(): void {
+		$this->config->expects($this->any())
+			->method('getSystemValueInt')
+			->with('groupfolders.quota.default', FileInfo::SPACE_UNLIMITED)
+			->willReturn(FileInfo::SPACE_UNLIMITED);
+	}
+
 	public function testTeamFolderCanBeMovedBelowParent(): void {
+		$this->allowUnlimitedDefaultQuota();
 		$folderId = $this->manager->createFolder('team-space-move');
 		$this->manager->markAsTeamFolder($folderId);
 
@@ -937,6 +945,7 @@ class FolderManagerTest extends TestCase {
 	}
 
 	public function testTeamFolderBasenameChangeRejected(): void {
+		$this->allowUnlimitedDefaultQuota();
 		$folderId = $this->manager->createFolder('team-space-rename');
 		$this->manager->markAsTeamFolder($folderId);
 
@@ -959,6 +968,7 @@ class FolderManagerTest extends TestCase {
 	public function testTrimMountpointsRepairStepNormalizesTeamFolder(): void {
 		$nfd = "Mu\u{0308}nchen";
 		$nfc = "M\u{00FC}nchen";
+		$this->allowUnlimitedDefaultQuota();
 		$folderId = $this->manager->createFolder($nfd);
 		$this->manager->markAsTeamFolder($folderId);
 
