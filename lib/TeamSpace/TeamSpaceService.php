@@ -368,14 +368,9 @@ class TeamSpaceService {
 		$parent = $this->getParentPath();
 		$prefix = $parent === '' ? '' : $parent . '/';
 
-		$usedNames = [];
-		foreach ($this->folderManager->getAllFolders() as $folder) {
-			$usedNames[FolderManager::normalizeUnicode(basename($folder->mountPoint))] = true;
-		}
-
 		$candidate = $name;
 		$counter = 1;
-		while (isset($usedNames[$candidate]) || $this->folderManager->mountPointExists($prefix . $candidate)) {
+		while ($this->folderManager->folderNameExists($candidate) || $this->folderManager->mountPointExists($prefix . $candidate)) {
 			$candidate = $name . ' (' . $counter . ')';
 			$counter++;
 		}

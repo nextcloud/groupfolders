@@ -16,6 +16,7 @@ use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Migration\TrimMountpointsRepairStep;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\ResponseDefinitions;
+use OCP\AppFramework\OCS\OCSBadRequestException;
 use OCP\Constants;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -952,6 +953,40 @@ class FolderManagerTest extends TestCase {
 		$this->expectException(\Exception::class);
 		$this->expectExceptionMessage('belongs to a team');
 		$this->manager->renameFolder($folderId, 'Teams/other-name');
+	}
+
+	public function testTeamFolderMoveRejectedWhenNameUsedElsewhere(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$this->manager->createFolder('Elsewhere/team-space-clash');
+		$folderId = $this->manager->createFolder('Teams/team-space-clash');
+		$this->manager->markAsTeamFolder($folderId);
+
+		try {
+			$this->manager->renameFolder($folderId, 'team-space-clash');
+			$this->fail('Expected the move to be rejected');
+		} catch (OCSBadRequestException $e) {
+			$this->assertStringContainsString('already exists', $e->getMessage());
+		}
+		$this->assertSame('Teams/team-space-clash', $this->manager->getFolder($folderId)?->mountPoint);
+	}
+
+	public function testTeamFolderMoveComparesNamesInNfc(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$this->manager->createFolder("Elsewhere/Mu\u{0308}nchen-team");
+		$folderId = $this->manager->createFolder("Teams/M\u{00FC}nchen-team");
+		$this->manager->markAsTeamFolder($folderId);
+
+		$this->expectException(OCSBadRequestException::class);
+		$this->manager->renameFolder($folderId, "M\u{00FC}nchen-team");
+	}
+
+	public function testFolderNameExistsExcludesFolderItself(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$folderId = $this->manager->createFolder('Teams/team-space-self');
+
+		$this->assertTrue($this->manager->folderNameExists('team-space-self'));
+		$this->assertFalse($this->manager->folderNameExists('team-space-self', $folderId));
+		$this->assertFalse($this->manager->folderNameExists('team-space-none'));
 	}
 
 	public function testKeepsFolderNameComparesNfcBasenames(): void {

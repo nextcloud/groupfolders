@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\Command;
 
-use OCA\GroupFolders\Folder\FolderManager;
+use OCP\AppFramework\OCS\OCSException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -39,12 +39,6 @@ class Rename extends FolderCommand {
 			return 1;
 		}
 
-		// Team folders may only be moved to another parent path, keeping their name
-		if ($folder->isTeamSpace() && !FolderManager::keepsFolderName($folder->mountPoint, $name)) {
-			$output->writeln('<error>This folder belongs to a team and cannot be renamed; only its parent path can be changed, or unlink it from its team first.</error>');
-			return 1;
-		}
-
 		// Check if the name actually changed
 		if ($folder->mountPoint === $name) {
 			$output->writeln('The name is already set to ' . $name);
@@ -56,7 +50,13 @@ class Rename extends FolderCommand {
 			return 1;
 		}
 
-		$this->folderManager->renameFolder($folder->id, $name);
+		// Rejected team folder renames and name clashes are reported by renameFolder()
+		try {
+			$this->folderManager->renameFolder($folder->id, $name);
+		} catch (OCSException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return 1;
+		}
 
 		return 0;
 	}

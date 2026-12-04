@@ -263,7 +263,7 @@ class TeamSpaceServiceTest extends TestCase {
 	}
 
 	public function testGenerateUniqueMountPointWithoutParent(): void {
-		$this->folderManager->method('getAllFolders')->willReturn([]);
+		$this->folderManager->method('folderNameExists')->willReturn(false);
 		$this->folderManager->method('mountPointExists')->willReturn(false);
 
 		$this->assertSame('Engineering', $this->service->generateUniqueMountPoint('Engineering'));
@@ -271,7 +271,7 @@ class TeamSpaceServiceTest extends TestCase {
 
 	public function testGenerateUniqueMountPointPrependsParent(): void {
 		$this->setParentConfig('/Teams//Sub\\');
-		$this->folderManager->method('getAllFolders')->willReturn([]);
+		$this->folderManager->method('folderNameExists')->willReturn(false);
 		$this->folderManager->expects($this->once())
 			->method('mountPointExists')
 			->with('Teams/Sub/Engineering')
@@ -283,23 +283,11 @@ class TeamSpaceServiceTest extends TestCase {
 	public function testGenerateUniqueMountPointAvoidsExistingBasename(): void {
 		$this->setParentConfig('Teams');
 		// A root folder "Engineering" exists, so "Teams/Engineering" would clash in the DAV home
-		$this->folderManager->method('getAllFolders')->willReturn([
-			1 => new FolderDefinition(1, 'Engineering', 0, false, false, 1, 2, []),
-			2 => new FolderDefinition(2, 'Other/Engineering (1)', 0, false, false, 3, 4, []),
-		]);
+		$this->folderManager->method('folderNameExists')
+			->willReturnCallback(fn (string $name): bool => in_array($name, ['Engineering', 'Engineering (1)'], true));
 		$this->folderManager->method('mountPointExists')->willReturn(false);
 
 		$this->assertSame('Teams/Engineering (2)', $this->service->generateUniqueMountPoint('Engineering'));
-	}
-
-	public function testGenerateUniqueMountPointComparesBasenamesInNfc(): void {
-		$this->setParentConfig('Teams');
-		$this->folderManager->method('getAllFolders')->willReturn([
-			1 => new FolderDefinition(1, "Mu\u{0308}nchen", 0, false, false, 1, 2, []),
-		]);
-		$this->folderManager->method('mountPointExists')->willReturn(false);
-
-		$this->assertSame("Teams/M\u{00FC}nchen (1)", $this->service->generateUniqueMountPoint("M\u{00FC}nchen"));
 	}
 
 	public function testUpgradeCreatesFolderBelowParent(): void {
@@ -308,7 +296,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$teamSpace = $this->createTeamSpaceFolder();
 		$storage = $this->createMock(IStorage::class);
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
-		$this->folderManager->method('getAllFolders')->willReturn([]);
+		$this->folderManager->method('folderNameExists')->willReturn(false);
 		$this->folderManager->method('mountPointExists')->willReturn(false);
 		$this->folderManager->expects($this->once())->method('createFolder')->with('Teams/Engineering')->willReturn(42);
 		$this->folderManager->method('getFolder')->with(42)->willReturn($teamSpace);
