@@ -13,6 +13,7 @@ use OCA\GroupFolders\ACL\UserMapping\IUserMappingManager;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
 use OCA\GroupFolders\Folder\FolderManager;
+use OCA\GroupFolders\Migration\TrimMountpointsRepairStep;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\ResponseDefinitions;
 use OCP\Constants;
@@ -25,6 +26,7 @@ use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\IUser;
+use OCP\Migration\IOutput;
 use OCP\Server;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -921,5 +923,47 @@ class FolderManagerTest extends TestCase {
 
 		// No exception thrown — the folder is a regular group folder again.
 		$this->addToAssertionCount(1);
+	}
+
+	public function testTeamFolderCanBeMovedBelowParent(): void {
+		$folderId = $this->manager->createFolder('team-space-move');
+		$this->manager->markAsTeamFolder($folderId);
+
+		$this->manager->renameFolder($folderId, 'Teams/team-space-move');
+		$this->assertSame('Teams/team-space-move', $this->manager->getFolder($folderId)?->mountPoint);
+
+		$this->manager->renameFolder($folderId, 'team-space-move');
+		$this->assertSame('team-space-move', $this->manager->getFolder($folderId)?->mountPoint);
+	}
+
+	public function testTeamFolderBasenameChangeRejected(): void {
+		$folderId = $this->manager->createFolder('team-space-rename');
+		$this->manager->markAsTeamFolder($folderId);
+
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('belongs to a team');
+		$this->manager->renameFolder($folderId, 'Teams/other-name');
+	}
+
+	public function testKeepsFolderNameComparesNfcBasenames(): void {
+		$this->assertTrue(FolderManager::keepsFolderName('X', 'Teams/X'));
+		$this->assertTrue(FolderManager::keepsFolderName("Mu\u{0308}nchen", "M\u{00FC}nchen"));
+		$this->assertFalse(FolderManager::keepsFolderName('X', 'Teams/Y'));
+		$this->assertFalse(FolderManager::keepsFolderName('X', 'X/Y'));
+	}
+
+	/**
+	 * The repair step normalizes mount points to NFC; for a team folder this
+	 * must not hit the rename guard.
+	 */
+	public function testTrimMountpointsRepairStepNormalizesTeamFolder(): void {
+		$nfd = "Mu\u{0308}nchen";
+		$nfc = "M\u{00FC}nchen";
+		$folderId = $this->manager->createFolder($nfd);
+		$this->manager->markAsTeamFolder($folderId);
+
+		(new TrimMountpointsRepairStep($this->manager))->run($this->createMock(IOutput::class));
+
+		$this->assertSame($nfc, $this->manager->getFolder($folderId)?->mountPoint);
 	}
 }

@@ -17,6 +17,7 @@ use OCA\GroupFolders\TeamSpace\TeamSpaceService;
 use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Cache\IScanner;
 use OCP\Files\Storage\IStorage;
+use OCP\IAppConfig;
 use OCP\Teams\Team;
 use OCP\Teams\TeamFolder;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -26,6 +27,7 @@ use Test\TestCase;
 class TeamSpaceServiceTest extends TestCase {
 	private FolderManager&MockObject $folderManager;
 	private FolderStorageManager&MockObject $folderStorageManager;
+	private IAppConfig&MockObject $appConfig;
 	private TeamSpaceService $service;
 
 	#[\Override]
@@ -33,10 +35,28 @@ class TeamSpaceServiceTest extends TestCase {
 		parent::setUp();
 		$this->folderManager = $this->createMock(FolderManager::class);
 		$this->folderStorageManager = $this->createMock(FolderStorageManager::class);
+		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->appConfig->method('getValueString')->willReturnCallback(
+			static fn (string $app, string $key, string $default = ''): string => $default,
+		);
 		$this->service = new TeamSpaceService(
 			$this->folderManager,
 			$this->folderStorageManager,
 			$this->createMock(LoggerInterface::class),
+			$this->appConfig,
+		);
+	}
+
+	private function setParentConfig(string $value): void {
+		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->appConfig->method('getValueString')
+			->with('groupfolders', TeamSpaceService::CONFIG_PARENT, '')
+			->willReturn($value);
+		$this->service = new TeamSpaceService(
+			$this->folderManager,
+			$this->folderStorageManager,
+			$this->createMock(LoggerInterface::class),
+			$this->appConfig,
 		);
 	}
 
@@ -230,6 +250,73 @@ class TeamSpaceServiceTest extends TestCase {
 
 	public function testSanitizeMountPointStripsControlCharsAndSeparators(): void {
 		$this->assertSame('Engineering', $this->service->sanitizeMountPoint("Engi\nnee/rin\\g"));
+	}
+
+	public function testSanitizeMountPointNormalizesToNfc(): void {
+		$nfd = "Mu\u{0308}nchen";
+		$this->assertSame("M\u{00FC}nchen", $this->service->sanitizeMountPoint($nfd));
+	}
+
+	public function testSanitizeMountPointRejectsDotNames(): void {
+		$this->assertSame('', $this->service->sanitizeMountPoint('..'));
+		$this->assertSame('', $this->service->sanitizeMountPoint('.'));
+	}
+
+	public function testGenerateUniqueMountPointWithoutParent(): void {
+		$this->folderManager->method('getAllFolders')->willReturn([]);
+		$this->folderManager->method('mountPointExists')->willReturn(false);
+
+		$this->assertSame('Engineering', $this->service->generateUniqueMountPoint('Engineering'));
+	}
+
+	public function testGenerateUniqueMountPointPrependsParent(): void {
+		$this->setParentConfig('/Teams//Sub\\');
+		$this->folderManager->method('getAllFolders')->willReturn([]);
+		$this->folderManager->expects($this->once())
+			->method('mountPointExists')
+			->with('Teams/Sub/Engineering')
+			->willReturn(false);
+
+		$this->assertSame('Teams/Sub/Engineering', $this->service->generateUniqueMountPoint('Engi/neering'));
+	}
+
+	public function testGenerateUniqueMountPointAvoidsExistingBasename(): void {
+		$this->setParentConfig('Teams');
+		// A root folder "Engineering" exists, so "Teams/Engineering" would clash in the DAV home
+		$this->folderManager->method('getAllFolders')->willReturn([
+			1 => new FolderDefinition(1, 'Engineering', 0, false, false, 1, 2, []),
+			2 => new FolderDefinition(2, 'Other/Engineering (1)', 0, false, false, 3, 4, []),
+		]);
+		$this->folderManager->method('mountPointExists')->willReturn(false);
+
+		$this->assertSame('Teams/Engineering (2)', $this->service->generateUniqueMountPoint('Engineering'));
+	}
+
+	public function testGenerateUniqueMountPointComparesBasenamesInNfc(): void {
+		$this->setParentConfig('Teams');
+		$this->folderManager->method('getAllFolders')->willReturn([
+			1 => new FolderDefinition(1, "Mu\u{0308}nchen", 0, false, false, 1, 2, []),
+		]);
+		$this->folderManager->method('mountPointExists')->willReturn(false);
+
+		$this->assertSame("Teams/M\u{00FC}nchen (1)", $this->service->generateUniqueMountPoint("M\u{00FC}nchen"));
+	}
+
+	public function testUpgradeCreatesFolderBelowParent(): void {
+		$this->setParentConfig('Teams');
+		$team = new Team('team-1', 'Engineering', null);
+		$teamSpace = $this->createTeamSpaceFolder();
+		$storage = $this->createMock(IStorage::class);
+		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
+		$this->folderManager->method('getAllFolders')->willReturn([]);
+		$this->folderManager->method('mountPointExists')->willReturn(false);
+		$this->folderManager->expects($this->once())->method('createFolder')->with('Teams/Engineering')->willReturn(42);
+		$this->folderManager->method('getFolder')->with(42)->willReturn($teamSpace);
+		$this->folderStorageManager->method('getBaseStorageForFolder')->willReturn($storage);
+		$storage->method('is_dir')->with('.system')->willReturn(true);
+		$this->folderManager->expects($this->once())->method('markAsTeamFolder')->with(42);
+
+		$this->assertSame(42, $this->service->upgradeTeamSpace($team));
 	}
 
 	private function createTeamSpaceFolder(): FolderWithMappingsAndCache {
