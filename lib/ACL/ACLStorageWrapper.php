@@ -353,7 +353,7 @@ class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
 	}
 
 	/**
-	 * @return \Traversable<array<string, mixed>>
+	 * @return \Traversable<array{name: non-empty-string, permissions: int, scan_permissions: int, mimetype: string, size: number, etag: string, storage_mtime: int, ...}>
 	 */
 	#[\Override]
 	public function getDirectoryContent(string $directory): \Traversable {
@@ -366,6 +366,8 @@ class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
 			if (!isset($data['name']) || !is_string($data['name'])) {
 				throw new \RuntimeException('name is not a string.');
 			}
+
+			/** @var array{name: non-empty-string, permissions: int, scan_permissions?: int, mimetype: string, size: number, etag: string, storage_mtime: int, ...} $data */
 
 			$data['scan_permissions'] ??= $data['permissions'];
 			$data['permissions'] &= $this->getACLPermissionsForPath(rtrim($directory, '/') . '/' . $data['name']);

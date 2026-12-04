@@ -8,7 +8,6 @@ declare (strict_types=1);
 
 namespace OCA\GroupFolders\Trash;
 
-use OCA\Files_Trashbin\Trash\TrashItem;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\NotFoundException;
 use OCP\IDBConnection;
