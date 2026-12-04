@@ -314,4 +314,8 @@ class ACLManager {
 
 		return $forbidden;
 	}
+
+	public function flush(): void {
+		$this->ruleCache->clear();
+	}
 }
