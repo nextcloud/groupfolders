@@ -12,6 +12,8 @@ use OCP\Files\FileInfo;
 use OCP\IUser;
 
 class GroupTrashItem extends TrashItem {
+	protected FileInfo $trashFileInfo;
+
 	public function __construct(
 		ITrashBackend $backend,
 		private string $internalOriginalLocation,
@@ -23,6 +25,7 @@ class GroupTrashItem extends TrashItem {
 		?IUser $deletedBy,
 	) {
 		parent::__construct($backend, $this->mountPoint . '/' . $this->internalOriginalLocation, $deletedTime, $trashPath, $fileInfo, $user, $deletedBy);
+		$this->trashFileInfo = $fileInfo;
 	}
 
 	public function getInternalOriginalLocation(): string {
@@ -56,5 +59,9 @@ class GroupTrashItem extends TrashItem {
 		}
 
 		return $path;
+	}
+
+	public function getFileInfo(): FileInfo {
+		return $this->trashFileInfo;
 	}
 }

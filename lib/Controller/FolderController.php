@@ -175,6 +175,18 @@ class FolderController extends OCSController {
 		}
 		$folder = $this->formatFolder($folder);
 
+		if ($this->delegationService->hasOnlyApiAccess()) {
+			// if the user as api access for this folder, they get to see the full folder info
+			$folders = $this->foldersFilter->getForApiUser([$folder]);
+			if ($folders === []) {
+				// else they only get the normal user filtered view
+				$folder = $this->filterNonAdminFolder($folder);
+				if ($folder === null) {
+					throw new OCSNotFoundException();
+				}
+			}
+		}
+
 		if (!$this->delegationService->hasApiAccess()) {
 			$folder = $this->filterNonAdminFolder($folder);
 			if ($folder === null) {
