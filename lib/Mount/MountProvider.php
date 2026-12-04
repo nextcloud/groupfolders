@@ -10,6 +10,7 @@ namespace OCA\GroupFolders\Mount;
 
 use Exception;
 use OC;
+use OC\Files\Filesystem;
 use OC\Files\Storage\Wrapper\PermissionsMask;
 use OCA\GroupFolders\ACL\ACLManager;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
@@ -88,9 +89,15 @@ class MountProvider implements IMountProvider, IPartialMountProvider {
 				$userStorage->getPropagator()->propagateChange("files/$folderName", time());
 			}
 
+			$base = '/' . $user->getUID() . '/files';
+			$mountPoint = FileSystem::normalizePath($base . '/' . $folder->mountPoint);
+			if ($mountPoint === $base && $folder->teamCircleId !== null) {
+				throw new \Exception('Only admin managed groupfolders are allowed to be mounted at the users home');
+			}
+
 			return $this->getMount(
 				$folder,
-				'/' . $user->getUID() . '/files/' . $folder->mountPoint,
+				$mountPoint,
 				$loader,
 				$user,
 				$aclManager,

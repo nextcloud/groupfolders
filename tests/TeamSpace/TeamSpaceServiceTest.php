@@ -32,6 +32,7 @@ class TeamSpaceServiceTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		$this->folderManager = $this->createMock(FolderManager::class);
+		$this->folderManager->method('trimMountpoint')->willReturnArgument(0);
 		$this->folderStorageManager = $this->createMock(FolderStorageManager::class);
 		$this->service = new TeamSpaceService(
 			$this->folderManager,
