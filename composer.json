@@ -27,7 +27,7 @@
 			"bamarni/composer-bin-plugin": true
 		},
 		"platform": {
-			"php": "8.2.35"
+			"php": "8.2.36"
 		}
 	},
 	"autoload-dev": {
