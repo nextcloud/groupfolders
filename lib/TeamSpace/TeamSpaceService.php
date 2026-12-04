@@ -53,6 +53,10 @@ class TeamSpaceService {
 	 * @throws \Exception on failure.
 	 */
 	public function createTeamSpace(string $circleId, string $mountPoint, int $quota = 0): int {
+		$mountPoint = $this->folderManager->trimMountpoint($mountPoint);
+		if ($mountPoint === '/') {
+			throw new \Exception('Invalid team space name');
+		}
 		$folderId = $this->folderManager->createFolder($mountPoint);
 
 		try {

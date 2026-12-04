@@ -13,11 +13,13 @@ use OC\Files\Storage\Storage;
 use OC\Files\Storage\Wrapper\Wrapper;
 use OCP\Constants;
 use OCP\Files\Cache\ICache;
+use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Cache\IScanner;
 use OCP\Files\Storage\IConstructableStorage;
 use OCP\Files\Storage\IStorage;
 
 class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
+
 	private readonly ACLManager $aclManager;
 	private readonly bool $inShare;
 	private readonly int $folderId;
@@ -133,10 +135,28 @@ class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
 
 	#[\Override]
 	public function copy(string $source, string $target): bool {
+		return $this->copyInner($source, $target, $this->is_dir($source));
+	}
+
+	public function copyInner(string $source, string $target, bool $isDir): bool {
 		$permissions = $this->file_exists($target) ? Constants::PERMISSION_UPDATE : Constants::PERMISSION_CREATE;
-		return $this->checkPermissions($target, $permissions)
-			&& $this->checkPermissions($source, Constants::PERMISSION_READ)
-			&& parent::copy($source, $target);
+		$canCopy = $this->checkPermissions($target, $permissions)
+			&& $this->checkPermissions($source, Constants::PERMISSION_READ);
+		if (!$canCopy) {
+			return false;
+		}
+
+		if ($isDir) {
+			$this->mkdir($target);
+			foreach ($this->getDirectoryContent($source) as $child) {
+				if (!$this->copyInner($source . '/' . $child['name'], $target . '/' . $child['name'], $child['mimetype'] === ICacheEntry::DIRECTORY_MIMETYPE)) {
+					return false;
+				}
+			}
+			return true;
+		} else {
+			return parent::copy($source, $target);
+		}
 	}
 
 	#[\Override]
@@ -333,7 +353,7 @@ class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
 	}
 
 	/**
-	 * @return \Traversable<array<string, mixed>>
+	 * @return \Traversable<array{name: non-empty-string, permissions: int, scan_permissions: int, mimetype: string, size: number, etag: string, storage_mtime: int, ...}>
 	 */
 	#[\Override]
 	public function getDirectoryContent(string $directory): \Traversable {
@@ -346,6 +366,8 @@ class ACLStorageWrapper extends Wrapper implements IConstructableStorage {
 			if (!isset($data['name']) || !is_string($data['name'])) {
 				throw new \RuntimeException('name is not a string.');
 			}
+
+			/** @var array{name: non-empty-string, permissions: int, scan_permissions?: int, mimetype: string, size: number, etag: string, storage_mtime: int, ...} $data */
 
 			$data['scan_permissions'] ??= $data['permissions'];
 			$data['permissions'] &= $this->getACLPermissionsForPath(rtrim($directory, '/') . '/' . $data['name']);
