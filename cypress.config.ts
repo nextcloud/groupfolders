@@ -13,8 +13,8 @@ export default defineConfig({
 	projectId: 'xcmgay',
 
 	// 16/9 screen ratio
-	viewportWidth: 1280,
-	viewportHeight: 720,
+	viewportWidth: 1440,
+	viewportHeight: 900,
 
 	defaultCommandTimeout: 20000,
 
