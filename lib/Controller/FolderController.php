@@ -555,7 +555,7 @@ class FolderController extends OCSController {
 
 		$folder = $this->checkedGetFolder($id);
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamSpace() && !FolderManager::keepsFolderName($folder->mountPoint, $mountpoint)) {
 			throw new OCSForbiddenException('This folder belongs to a team and cannot be renamed; unlink it from its team first');
 		}
 

@@ -906,6 +906,22 @@ class FolderManager {
 		}, $result);
 	}
 
+	/**
+	 * Whether both mount points end in the same folder name (compared in Unicode NFC),
+	 * i.e. the change only moves the folder to another parent path.
+	 */
+	public static function keepsFolderName(string $oldMountPoint, string $newMountPoint): bool {
+		return self::normalizeUnicode(basename($oldMountPoint)) === self::normalizeUnicode(basename($newMountPoint));
+	}
+
+	/**
+	 * Unicode NFC, the same normalization trimMountpoint() applies via Filesystem::normalizePath().
+	 */
+	public static function normalizeUnicode(string $value): string {
+		$normalized = \Normalizer::normalize($value, \Normalizer::FORM_C);
+		return is_string($normalized) ? $normalized : $value;
+	}
+
 	public function trimMountpoint(string $mountpoint): string {
 		// Remove whitespace
 		$mountpoint = trim($mountpoint);
@@ -1174,9 +1190,9 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function renameFolder(int $folderId, string $newMountPoint): void {
-		// Prevent renaming of team folders (folders that belong to a team).
+		// Team folders may only be moved (parent path or normalization change), not renamed.
 		$folder = $this->getFolder($folderId);
-		if ($folder !== null && $folder->isTeamSpace()) {
+		if ($folder !== null && $folder->isTeamSpace() && !self::keepsFolderName($folder->mountPoint, $newMountPoint)) {
 			throw new Exception('This team folder belongs to a team and cannot be renamed; unlink it from its team first');
 		}
 

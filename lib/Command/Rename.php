@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\Command;
 
+use OCA\GroupFolders\Folder\FolderManager;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -28,11 +29,6 @@ class Rename extends FolderCommand {
 			return -1;
 		}
 
-		if ($folder->isTeamSpace()) {
-			$output->writeln('<error>This folder belongs to a team and cannot be renamed; unlink it from its team first.</error>');
-			return 1;
-		}
-
 		/** @var string $name */
 		$name = $input->getArgument('name');
 
@@ -40,6 +36,12 @@ class Rename extends FolderCommand {
 		$name = $this->folderManager->trimMountpoint($name);
 		if (empty($name)) {
 			$output->writeln('<error>Folder name cannot be empty</error>');
+			return 1;
+		}
+
+		// Team folders may only be moved to another parent path, keeping their name
+		if ($folder->isTeamSpace() && !FolderManager::keepsFolderName($folder->mountPoint, $name)) {
+			$output->writeln('<error>This folder belongs to a team and cannot be renamed; only its parent path can be changed, or unlink it from its team first.</error>');
 			return 1;
 		}
 
