@@ -299,22 +299,47 @@ class TrashBackend implements ITrashBackend {
 			// The unique constraint on (folder_id, name, deleted_time) uses
 			// second granularity, so concurrent deletes of same-named files
 			// can collide.  Retry with an incremented timestamp on conflict.
+			//
+			// Start at a second that is free for this name: not used by an existing trash row and not taken by a
+			// file in the trash folder. Without this, every same-named delete within one second caused a unique
+			// constraint violation, which on PostgreSQL also aborts a surrounding transaction (SQLSTATE 25P02), and
+			// after the last retry the file was moved without a trash row, to a name a later delete could overwrite.
+			$taken = array_fill_keys(array_column($this->trashManager->listTrashItemForFolders([$folderId], $name), 'deleted_time'), true);
 			$time = time();
-			for ($retry = 0; $retry < 5; $retry++) {
+			$isFree = fn (int $candidate): bool => !isset($taken[$candidate])
+				&& !$trashStorage->file_exists($trashFolder->getInternalPath() . '/' . $name . '.d' . $candidate);
+			while (!$isFree($time)) {
+				$time++;
+			}
+			$inserted = false;
+			for ($retry = 0; $retry < 10; $retry++) {
 				try {
 					$this->trashManager->addTrashItem($folderId, $name, $time, $originalLocation, $fileEntry->getId(), $deletedBy?->getUID() ?? '');
+					$inserted = true;
 					break;
 				} catch (\OCP\DB\Exception $e) {
 					if ($e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-						$time++;
+						// a concurrent delete took this second; try the next free one
+						do {
+							$time++;
+						} while (!$isFree($time));
 					} else {
 						throw $e;
 					}
 				}
 			}
+			if (!$inserted) {
+				// Never move without a trash row: the file could not be restored and a later delete could overwrite it.
+				throw new RuntimeException('Could not reserve a trash entry for ' . $name . ' in group folder ' . $folderId);
+			}
 
 			$trashName = $name . '.d' . $time;
 			$targetInternalPath = $trashFolder->getInternalPath() . '/' . $trashName;
+			if ($trashStorage->file_exists($targetInternalPath)) {
+				// should not happen after the checks above; never overwrite an existing trash file
+				$this->trashManager->removeItem($folderId, $name, $time);
+				throw new RuntimeException('Trash target already exists for ' . $name . ' in group folder ' . $folderId);
+			}
 			try {
 				$result = $trashStorage->moveFromStorage($storage, $internalPath, $targetInternalPath);
 			} catch (\Exception $e) {
