@@ -299,22 +299,47 @@ class TrashBackend implements ITrashBackend {
 			// The unique constraint on (folder_id, name, deleted_time) uses
 			// second granularity, so concurrent deletes of same-named files
 			// can collide.  Retry with an incremented timestamp on conflict.
+			//
+			// Start at a second that is free for this name: not used by an existing trash row and not taken by a
+			// file in the trash folder. Without this, every same-named delete within one second caused a unique
+			// constraint violation, which on PostgreSQL also aborts a surrounding transaction (SQLSTATE 25P02), and
+			// after the last retry the file was moved without a trash row, to a name a later delete could overwrite.
+			$taken = array_fill_keys(array_column($this->trashManager->listTrashItemForFolders([$folderId], $name), 'deleted_time'), true);
 			$time = time();
-			for ($retry = 0; $retry < 5; $retry++) {
+			$isFree = fn (int $candidate): bool => !isset($taken[$candidate])
+				&& !$trashStorage->file_exists($trashFolder->getInternalPath() . '/' . $name . '.d' . $candidate);
+			while (!$isFree($time)) {
+				$time++;
+			}
+			$inserted = false;
+			for ($retry = 0; $retry < 10; $retry++) {
 				try {
 					$this->trashManager->addTrashItem($folderId, $name, $time, $originalLocation, $fileEntry->getId(), $deletedBy?->getUID() ?? '');
+					$inserted = true;
 					break;
 				} catch (\OCP\DB\Exception $e) {
 					if ($e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-						$time++;
+						// a concurrent delete took this second; try the next free one
+						do {
+							$time++;
+						} while (!$isFree($time));
 					} else {
 						throw $e;
 					}
 				}
 			}
+			if (!$inserted) {
+				// Never move without a trash row: the file could not be restored and a later delete could overwrite it.
+				throw new RuntimeException('Could not reserve a trash entry for ' . $name . ' in group folder ' . $folderId);
+			}
 
 			$trashName = $name . '.d' . $time;
 			$targetInternalPath = $trashFolder->getInternalPath() . '/' . $trashName;
+			if ($trashStorage->file_exists($targetInternalPath)) {
+				// should not happen after the checks above; never overwrite an existing trash file
+				$this->trashManager->removeItem($folderId, $name, $time);
+				throw new RuntimeException('Trash target already exists for ' . $name . ' in group folder ' . $folderId);
+			}
 			try {
 				$result = $trashStorage->moveFromStorage($storage, $internalPath, $targetInternalPath);
 			} catch (\Exception $e) {
@@ -352,7 +377,14 @@ class TrashBackend implements ITrashBackend {
 		try {
 			$aclManager = $this->aclManagerFactory->getACLManager($item->getUser());
 			$trashPath = $this->getUnJailedPath($item->getTrashNode()) . $pathInsideItem;
-			$activePermissions = $aclManager->getACLPermissionsForPath($item->folder->id, $item->getGroupTrashFolderStorageId(), $trashPath);
+			// Without rules on the trash path (the usual case: a deleted file keeps only its own rules), the original
+			// location decides. Otherwise the base permission alone counts on the trash path, which is 0 for regular
+			// users in a folder with acl_default_no_permission, so they could never see or restore what they deleted.
+			$trashRules = $aclManager->getRelevantRulesForPath($item->getGroupTrashFolderStorageId(), [ltrim($trashPath, '/')]);
+			$hasTrashRules = array_filter($trashRules, static fn (array $rules): bool => $rules !== []) !== [];
+			$activePermissions = $hasTrashRules
+				? $aclManager->getACLPermissionsForPath($item->folder->id, $item->getGroupTrashFolderStorageId(), $trashPath)
+				: Constants::PERMISSION_ALL;
 			$originalPath = $item->folder->rootCacheEntry->getPath() . '/' . $item->getInternalOriginalLocation() . $pathInsideItem;
 			$originalLocationPermissions = $aclManager->getACLPermissionsForPath($item->folder->id, $item->getGroupFolderStorageId(), $originalPath);
 		} catch (\Exception $e) {
