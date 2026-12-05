@@ -24,6 +24,7 @@ use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\Mount\GroupMountPoint;
 use OCA\GroupFolders\ResponseDefinitions;
 use OCP\AppFramework\OCS\OCSBadRequestException;
+use OCP\AppFramework\OCS\OCSForbiddenException;
 use OCP\AutoloadNotAllowedException;
 use OCP\Constants;
 use OCP\DB\Exception;
@@ -58,6 +59,9 @@ use Psr\Log\LoggerInterface;
  */
 class FolderManager {
 	public const SPACE_DEFAULT = -4;
+
+	/** Error for renaming a team folder; only moving it (same name) is allowed. */
+	public const TEAM_FOLDER_RENAME_ERROR = 'This folder belongs to a team and cannot be renamed; you can move it to another parent path keeping its name, or unlink it from its team first';
 
 	/**
 	 * Per-request cache of `acl_default_no_permission`; the value only changes on
@@ -906,6 +910,50 @@ class FolderManager {
 		}, $result);
 	}
 
+	/**
+	 * Whether both mount points end in the same folder name (compared in Unicode NFC),
+	 * i.e. the change only moves the folder to another parent path.
+	 */
+	public static function keepsFolderName(string $oldMountPoint, string $newMountPoint): bool {
+		return self::normalizeUnicode(basename($oldMountPoint)) === self::normalizeUnicode(basename($newMountPoint));
+	}
+
+	/**
+	 * Whether another folder (other than $excludeFolderId) has the same folder name
+	 * (basename, compared in Unicode NFC) as the given mount point.
+	 *
+	 * @throws Exception
+	 */
+	public function folderNameExists(string $mountPoint, ?int $excludeFolderId = null): bool {
+		$name = self::normalizeUnicode(basename($mountPoint));
+
+		$query = $this->connection->getQueryBuilder();
+		$query->select('folder_id', 'mount_point')
+			->from('group_folders');
+		$result = $query->executeQuery();
+
+		$exists = false;
+		while ($row = $result->fetch()) {
+			/** @var array{folder_id: int|string, mount_point: string} $row */
+			if ((int)$row['folder_id'] !== $excludeFolderId
+				&& self::normalizeUnicode(basename($row['mount_point'])) === $name) {
+				$exists = true;
+				break;
+			}
+		}
+		$result->closeCursor();
+
+		return $exists;
+	}
+
+	/**
+	 * Unicode NFC, the same normalization trimMountpoint() applies via Filesystem::normalizePath().
+	 */
+	public static function normalizeUnicode(string $value): string {
+		$normalized = \Normalizer::normalize($value, \Normalizer::FORM_C);
+		return is_string($normalized) ? $normalized : $value;
+	}
+
 	public function trimMountpoint(string $mountpoint): string {
 		// Remove whitespace
 		$mountpoint = trim($mountpoint);
@@ -1173,12 +1221,20 @@ class FolderManager {
 
 	/**
 	 * @throws Exception
+	 * @throws OCSForbiddenException if a team folder would change its name
+	 * @throws OCSBadRequestException if a moved team folder's name is already used by another folder
 	 */
 	public function renameFolder(int $folderId, string $newMountPoint): void {
-		// Prevent renaming of team folders (folders that belong to a team).
+		// Team folders may only be moved (parent path or normalization change), not renamed.
 		$folder = $this->getFolder($folderId);
 		if ($folder !== null && $folder->isTeamSpace()) {
-			throw new Exception('This team folder belongs to a team and cannot be renamed; unlink it from its team first');
+			if (!self::keepsFolderName($folder->mountPoint, $newMountPoint)) {
+				throw new OCSForbiddenException(self::TEAM_FOLDER_RENAME_ERROR);
+			}
+			// The DAV groupfolders home resolves folders by name, so it must stay unique
+			if ($this->folderNameExists($newMountPoint, $folderId)) {
+				throw new OCSBadRequestException('Another folder with the name "' . basename($newMountPoint) . '" already exists');
+			}
 		}
 
 		$query = $this->connection->getQueryBuilder();
