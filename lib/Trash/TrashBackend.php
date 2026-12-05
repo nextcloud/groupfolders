@@ -352,7 +352,14 @@ class TrashBackend implements ITrashBackend {
 		try {
 			$aclManager = $this->aclManagerFactory->getACLManager($item->getUser());
 			$trashPath = $this->getUnJailedPath($item->getTrashNode()) . $pathInsideItem;
-			$activePermissions = $aclManager->getACLPermissionsForPath($item->folder->id, $item->getGroupTrashFolderStorageId(), $trashPath);
+			// Without rules on the trash path (the usual case: a deleted file keeps only its own rules), the original
+			// location decides. Otherwise the base permission alone counts on the trash path, which is 0 for regular
+			// users in a folder with acl_default_no_permission, so they could never see or restore what they deleted.
+			$trashRules = $aclManager->getRelevantRulesForPath($item->getGroupTrashFolderStorageId(), [ltrim($trashPath, '/')]);
+			$hasTrashRules = array_filter($trashRules, static fn (array $rules): bool => $rules !== []) !== [];
+			$activePermissions = $hasTrashRules
+				? $aclManager->getACLPermissionsForPath($item->folder->id, $item->getGroupTrashFolderStorageId(), $trashPath)
+				: Constants::PERMISSION_ALL;
 			$originalPath = $item->folder->rootCacheEntry->getPath() . '/' . $item->getInternalOriginalLocation() . $pathInsideItem;
 			$originalLocationPermissions = $aclManager->getACLPermissionsForPath($item->folder->id, $item->getGroupFolderStorageId(), $originalPath);
 		} catch (\Exception $e) {
