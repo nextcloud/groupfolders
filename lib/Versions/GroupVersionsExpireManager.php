@@ -14,6 +14,7 @@ use OCA\GroupFolders\Event\GroupVersionsExpireDeleteVersionEvent;
 use OCA\GroupFolders\Event\GroupVersionsExpireEnterFolderEvent;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Folder\FolderWithMappingsAndCache;
+use OCA\GroupFolders\Trash\TrashManager;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\Cache\IPropagator;
@@ -29,6 +30,7 @@ class GroupVersionsExpireManager {
 		private readonly ITimeFactory $timeFactory,
 		private readonly IEventDispatcher $dispatcher,
 		private readonly LoggerInterface $logger,
+		private readonly TrashManager $trashManager,
 	) {
 	}
 
@@ -51,6 +53,8 @@ class GroupVersionsExpireManager {
 		$dummyUser = new User('dummy', null, $this->dispatcher);
 		$baseFolder = $this->versionsBackend->getVersionsFolder($folder, $dummyUser);
 		$files = $this->versionsBackend->getAllVersionedFiles($folder, $dummyUser);
+
+		$trashedFileIds = null;
 
 		$propagator = $this->getVersionsStoragePropagator($baseFolder);
 		$propagator?->beginBatch();
@@ -85,6 +89,12 @@ class GroupVersionsExpireManager {
 						$version->getVersionFile()->delete();
 					}
 				} else {
+					// The source file is not in the folder. A file in the trash still owns its versions: they are
+					// needed when it is restored, and are deleted when the trash item expires (TrashBackend::expire).
+					$trashedFileIds ??= $this->getTrashedFileIds($folder->id);
+					if (isset($trashedFileIds[$fileId])) {
+						continue;
+					}
 					// source file no longer exists
 					$this->dispatcher->dispatchTyped(new GroupVersionsExpireDeleteFileEvent($fileId));
 					$this->versionsBackend->deleteAllVersionsForFile($folder, $fileId, $dummyUser);
@@ -93,6 +103,19 @@ class GroupVersionsExpireManager {
 		} finally {
 			$propagator?->commitBatch();
 		}
+	}
+
+	/**
+	 * @return array<int, true> file ids of the items in the trash of the folder
+	 */
+	private function getTrashedFileIds(int $folderId): array {
+		$fileIds = [];
+		foreach ($this->trashManager->listTrashForFolders([$folderId]) as $item) {
+			if ($item['file_id'] !== null) {
+				$fileIds[$item['file_id']] = true;
+			}
+		}
+		return $fileIds;
 	}
 
 	private function getVersionsStoragePropagator(Folder $baseFolder): ?IPropagator {
