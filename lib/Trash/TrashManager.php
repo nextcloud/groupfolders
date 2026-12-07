@@ -9,8 +9,13 @@ declare (strict_types=1);
 namespace OCA\GroupFolders\Trash;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\NotFoundException;
 use OCP\IDBConnection;
 
+/**
+ * @psalm-type TrashItemData array{trash_id: int, name: string, deleted_time: int, original_location: string, folder_id: int, file_id: ?int, deleted_by: ?string}
+ * @psalm-type TrashRow array{trash_id: int|string, name: string, deleted_time: int|string, original_location: string, folder_id: int|string, file_id: null|int|string, deleted_by: ?string}
+ */
 class TrashManager {
 	public function __construct(
 		private readonly IDBConnection $connection,
@@ -18,8 +23,37 @@ class TrashManager {
 	}
 
 	/**
+	 * @param TrashRow $row
+	 * @return TrashItemData
+	 */
+	private function rowToTrashItem(array $row): array {
+		return [
+			'trash_id' => (int)$row['trash_id'],
+			'name' => $row['name'],
+			'deleted_time' => (int)$row['deleted_time'],
+			'original_location' => $row['original_location'],
+			'folder_id' => (int)$row['folder_id'],
+			'file_id' => (int)$row['file_id'],
+			'deleted_by' => $row['deleted_by'] ?? null,
+		];
+	}
+
+	/**
+	 * @param list<TrashRow> $rows
+	 * @return array<string, TrashItemData> indexed by "$folderId/$name/$deletedTime"
+	 */
+	private function rowsToTrashItems(array $rows): array {
+		$result = [];
+		foreach ($rows as $row) {
+			$key = $row['folder_id'] . '/' . $row['name'] . '/' . $row['deleted_time'];
+			$result[$key] = $this->rowToTrashItem($row);
+		}
+		return $result;
+	}
+
+	/**
 	 * @param int[] $folderIds
-	 * @return list<array{trash_id: int, name: string, deleted_time: int, original_location: string, folder_id: int, file_id: ?int, deleted_by: ?string}>
+	 * @return array<string, TrashItemData> indexed by "$folderId/$name/$deletedTime"
 	 */
 	public function listTrashItemForFolders(array $folderIds, string $name): array {
 		$query = $this->connection->getQueryBuilder();
@@ -29,23 +63,65 @@ class TrashManager {
 			->where($query->expr()->in('folder_id', $query->createNamedParameter($folderIds, IQueryBuilder::PARAM_INT_ARRAY)))
 			->andWhere($query->expr()->eq('name', $query->createNamedParameter($name)));
 
-		/** @var list<array{trash_id: int|string, name: string, deleted_time: int|string, original_location: string, folder_id: int|string, file_id: null|int|string, deleted_by: ?string}> $rows */
+		/** @var list<TrashRow> $rows */
 		$rows = $query->executeQuery()->fetchAll();
-
-		return array_map(fn (array $row): array => [
-			'trash_id' => (int)$row['trash_id'],
-			'name' => $row['name'],
-			'deleted_time' => (int)$row['deleted_time'],
-			'original_location' => $row['original_location'],
-			'folder_id' => (int)$row['folder_id'],
-			'file_id' => $row['file_id'] !== null ? (int)$row['file_id'] : null,
-			'deleted_by' => $row['deleted_by'] ?? null,
-		], $rows);
+		return $this->rowsToTrashItems($rows);
 	}
 
 	/**
 	 * @param int[] $folderIds
-	 * @return list<array{trash_id: int, name: string, deleted_time: int, original_location: string, folder_id: int, file_id: ?int, deleted_by: ?string}>
+	 * @param string[] $originalPaths
+	 * @return array<string, TrashItemData> indexed by "$folderId/$name/$deletedTime"
+	 */
+	public function getOriginalParentsForFolders(array $folderIds, array $originalPaths): array {
+		$parents = [];
+		foreach ($originalPaths as $originalPath) {
+			while ($originalPath !== '') {
+				$originalPath = dirname($originalPath);
+				if ($originalPath === '.') {
+					$originalPath = '';
+				}
+				$parents[] = $originalPath;
+			}
+		}
+
+		$query = $this->connection->getQueryBuilder();
+
+		$query->select(['trash_id', 'name', 'deleted_time', 'original_location', 'folder_id', 'file_id', 'deleted_by'])
+			->from('group_folders_trash')
+			->where($query->expr()->in('folder_id', $query->createNamedParameter($folderIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($query->expr()->in('original_location', $query->createNamedParameter($parents, IQueryBuilder::PARAM_STR_ARRAY)));
+
+		/** @var list<TrashRow> $rows */
+		$rows = $query->executeQuery()->fetchAll();
+		return $this->rowsToTrashItems($rows);
+	}
+
+	/**
+	 * @return TrashItemData
+	 */
+	public function getTrashItemForFileId(int $fileId): array {
+		$query = $this->connection->getQueryBuilder();
+
+		$query->select(['trash_id', 'name', 'deleted_time', 'original_location', 'folder_id', 'file_id', 'deleted_by'])
+			->from('group_folders_trash')
+			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId)));
+
+		/** @var list<TrashRow> $rows */
+		$rows = $query->executeQuery()->fetchAll();
+
+		if (count($rows) > 1) {
+			throw new \Exception('Found several lines for the same file_id in oc_group_folders_trash');
+		} elseif (count($rows) <= 0) {
+			throw new NotFoundException();
+		}
+
+		return $this->rowToTrashItem($rows[0]);
+	}
+
+	/**
+	 * @param int[] $folderIds
+	 * @return array<string, TrashItemData> indexed by "$folderId/$name/$deletedTime"
 	 */
 	public function listTrashForFolders(array $folderIds): array {
 		$query = $this->connection->getQueryBuilder();
@@ -55,18 +131,9 @@ class TrashManager {
 			->orderBy('deleted_time')
 			->where($query->expr()->in('folder_id', $query->createNamedParameter($folderIds, IQueryBuilder::PARAM_INT_ARRAY)));
 
-		/** @var list<array{trash_id: int|string, name: string, deleted_time: int|string, original_location: string, folder_id: int|string, file_id: null|int|string, deleted_by: ?string}> $rows */
+		/** @var list<TrashRow> $rows */
 		$rows = $query->executeQuery()->fetchAll();
-
-		return array_map(fn (array $row): array => [
-			'trash_id' => (int)$row['trash_id'],
-			'name' => $row['name'],
-			'deleted_time' => (int)$row['deleted_time'],
-			'original_location' => $row['original_location'],
-			'folder_id' => (int)$row['folder_id'],
-			'file_id' => $row['file_id'] !== null ? (int)$row['file_id'] : null,
-			'deleted_by' => $row['deleted_by'] ?? null,
-		], $rows);
+		return $this->rowsToTrashItems($rows);
 	}
 
 	public function addTrashItem(int $folderId, string $name, int $deletedTime, string $originalLocation, int $fileId, string $deletedBy): void {
@@ -145,16 +212,8 @@ class TrashManager {
 		$result = $query->executeQuery();
 
 		foreach ($result->iterateAssociative() as $row) {
-			/** @var array{trash_id: int|string, name: string, deleted_time: int|string, original_location: string, folder_id: int|string, file_id: null|int|string, deleted_by: ?string} $row */
-			yield [
-				'trash_id' => (int)$row['trash_id'],
-				'name' => $row['name'],
-				'deleted_time' => (int)$row['deleted_time'],
-				'original_location' => $row['original_location'],
-				'folder_id' => (int)$row['folder_id'],
-				'file_id' => $row['file_id'] !== null ? (int)$row['file_id'] : null,
-				'deleted_by' => $row['deleted_by'] ?? null,
-			];
+			/** @var TrashRow $row */
+			yield $this->rowToTrashItem($row);
 		}
 	}
 }

@@ -16,12 +16,14 @@ use OCA\Files_Trashbin\Events\BeforeNodeRestoredEvent;
 use OCA\Files_Trashbin\Events\NodeRestoredEvent;
 use OCA\Files_Trashbin\Expiration;
 use OCA\Files_Trashbin\Trash\ITrashItem;
+use OCA\GroupFolders\ACL\ACLManagerFactory;
 use OCA\GroupFolders\ACL\Rule;
 use OCA\GroupFolders\ACL\RuleManager;
 use OCA\GroupFolders\ACL\UserMapping\UserMapping;
 use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Mount\GroupFolderStorage;
+use OCA\GroupFolders\Mount\MountProvider;
 use OCA\GroupFolders\Trash\GroupTrashItem;
 use OCA\GroupFolders\Trash\TrashBackend;
 use OCA\GroupFolders\Trash\TrashManager;
@@ -30,6 +32,7 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Exceptions\AbortedEventException;
 use OCP\Files\Cache\ICacheEntry;
+use OCP\Files\Config\IMountProviderCollection;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -52,6 +55,7 @@ class TrashBackendTest extends TestCase {
 	private FolderManager $folderManager;
 	private TrashManager $trashManager;
 	private RuleManager $ruleManager;
+	private ACLManagerFactory $aclManagerFactory;
 	private int $folderId;
 	private Folder $managerUserFolder;
 	private Folder $normalUserFolder;
@@ -64,21 +68,24 @@ class TrashBackendTest extends TestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		Server::get(IMountProviderCollection::class)->registerProvider(Server::get(MountProvider::class));
+
 		$this->folderName = 'gf';
 		$this->managerUser = $this->createUser('manager', 'test');
 		$this->normalUser = $this->createUser('normal', 'test');
 
 		/** @var Database $groupBackend */
-		$groupBackend = \OCP\Server::get(Database::class);
+		$groupBackend = Server::get(Database::class);
 		$groupBackend->createGroup('gf_manager');
 		$groupBackend->createGroup('gf_normal');
 		$groupBackend->addToGroup('manager', 'gf_manager');
 		$groupBackend->addToGroup('normal', 'gf_normal');
 
-		$this->trashBackend = \OCP\Server::get(TrashBackend::class);
-		$this->trashManager = \OCP\Server::get(TrashManager::class);
-		$this->folderManager = \OCP\Server::get(FolderManager::class);
-		$this->ruleManager = \OCP\Server::get(RuleManager::class);
+		$this->trashBackend = Server::get(TrashBackend::class);
+		$this->trashManager = Server::get(TrashManager::class);
+		$this->folderManager = Server::get(FolderManager::class);
+		$this->ruleManager = Server::get(RuleManager::class);
+		$this->aclManagerFactory = Server::get(ACLManagerFactory::class);
 
 		$this->folderId = $this->folderManager->createFolder($this->folderName);
 		$this->folderManager->addApplicableGroup($this->folderId, 'gf_manager');
@@ -86,8 +93,7 @@ class TrashBackendTest extends TestCase {
 		$this->folderManager->setFolderACL($this->folderId, true);
 		$this->folderManager->setManageACL($this->folderId, 'user', 'manager', true);
 
-		/** @var IRootFolder $rootFolder */
-		$rootFolder = \OCP\Server::get(IRootFolder::class);
+		$rootFolder = Server::get(IRootFolder::class);
 
 		$this->managerUserFolder = $rootFolder->getUserFolder('manager');
 		$this->normalUserFolder = $rootFolder->getUserFolder('normal');
@@ -111,7 +117,7 @@ class TrashBackendTest extends TestCase {
 		}
 
 		/** @var SetupManager $setupManager */
-		$setupManager = \OCP\Server::get(SetupManager::class);
+		$setupManager = Server::get(SetupManager::class);
 		$setupManager->tearDown();
 		parent::tearDown();
 	}
@@ -244,13 +250,24 @@ class TrashBackendTest extends TestCase {
 
 		// only the manager can see the deleted child
 		$this->assertCount(1, $this->trashBackend->listTrashRoot($this->managerUser));
+		$trashFileItem = $this->trashBackend->listTrashRoot($this->managerUser)[0];
+		$this->assertNotNull($this->trashBackend->getTrashRootItem($this->managerUser, basename($trashFileItem->getTrashPath())));
+		$this->assertNotNull($this->trashBackend->getTrashNodeById($this->managerUser, $child->getId()));
 		$this->assertCount(0, $this->trashBackend->listTrashRoot($this->normalUser));
+		$this->assertNull($this->trashBackend->getTrashRootItem($this->normalUser, basename($trashFileItem->getTrashPath()))?->getTrashPath());
+		$this->assertNull($this->trashBackend->getTrashNodeById($this->normalUser, $child->getId())?->getName());
 
 		$this->trashBackend->moveToTrash($parent->getStorage(), $parent->getInternalPath());
+		$this->aclManagerFactory->getACLManager($this->managerUser)->flush();
+		$this->aclManagerFactory->getACLManager($this->normalUser)->flush();
 
 		// only the manager can see the deleted child, both can see the deleted parent
 		$this->assertCount(2, $this->trashBackend->listTrashRoot($this->managerUser));
+		$this->assertNotNull($this->trashBackend->getTrashRootItem($this->managerUser, basename($trashFileItem->getTrashPath())));
+		$this->assertNotNull($this->trashBackend->getTrashNodeById($this->managerUser, $child->getId()));
 		$this->assertCount(1, $this->trashBackend->listTrashRoot($this->normalUser));
+		$this->assertNull($this->trashBackend->getTrashRootItem($this->normalUser, basename($trashFileItem->getTrashPath()))?->getTrashPath());
+		$this->assertNull($this->trashBackend->getTrashNodeById($this->normalUser, $child->getId())?->getName());
 
 		$this->logout();
 	}
@@ -584,7 +601,7 @@ class TrashBackendTest extends TestCase {
 		// TrashBackend::updateTrashedChildren
 		$this->trashManager->updateTrashedChildren($this->folderId, $folder2Id, 'foo.txt', 'foo.txt');
 
-		$rows = $this->trashManager->listTrashForFolders([$folder2Id]);
+		$rows = array_values($this->trashManager->listTrashForFolders([$folder2Id]));
 		$this->assertCount(1, $rows);
 		$this->assertSame('foo.txt', $rows[0]['name']);
 
