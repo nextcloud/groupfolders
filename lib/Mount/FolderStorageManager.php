@@ -19,6 +19,9 @@ use OCA\GroupFolders\ACL\ACLManagerFactory;
 use OCA\GroupFolders\ACL\ACLStorageWrapper;
 use OCA\GroupFolders\AppInfo\Application;
 use OCA\GroupFolders\Folder\FolderDefinition;
+use OCA\GroupFolders\Versions\GroupVersionsMapper;
+use OCP\Files\Cache\ICache;
+use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
@@ -40,6 +43,7 @@ class FolderStorageManager {
 		private readonly ACLManagerFactory $aclManagerFactory,
 		private readonly IConfig $config,
 		private readonly PrimaryObjectStoreConfig $primaryObjectStoreConfig,
+		private readonly GroupVersionsMapper $groupVersionsMapper,
 	) {
 		$this->enableEncryption = $this->appConfig->getValueString(Application::APP_ID, 'enable_encryption', 'false') === 'true';
 	}
@@ -277,13 +281,102 @@ class FolderStorageManager {
 	}
 
 	public function deleteStoragesForFolder(FolderDefinition $folder): void {
+		$versionedFileIds = [];
+		$storages = [];
 		foreach (['files', 'trash', 'versions', ''] as $type) {
 			$storage = $this->getBaseStorageForFolder($folder->id, $folder->useSeparateStorage(), $folder, null, false, $type);
 			/** @var Cache $cache */
 			$cache = $storage->getCache();
+			if ($type === 'files' || $type === 'trash') {
+				$versionedFileIds = array_merge($versionedFileIds, $this->getFileIdsInCache($cache));
+			} elseif ($type === 'versions') {
+				$versionedFileIds = array_merge($versionedFileIds, $this->getVersionedFileIds($cache));
+			}
+			$storages[] = [$storage, $cache];
+		}
+
+		foreach ($storages as [$storage, $cache]) {
 			$cache->clear();
 			$storage->rmdir('');
 		}
+		$this->deleteVersionEntities($versionedFileIds);
+	}
+
+	/**
+	 * Delete the rows of `group_folders_versions` belonging to the files of a
+	 * folder that is being deleted.
+	 *
+	 * The rows are keyed by the file id of the versioned file and have no other
+	 * reference to the folder they belong to, while the expiry only walks the
+	 * versions of existing folders, so without this the rows would stay behind
+	 * forever.
+	 *
+	 * @param int[] $fileIds
+	 */
+	private function deleteVersionEntities(array $fileIds): void {
+		$fileIds = array_unique(array_filter($fileIds));
+		if ($fileIds !== []) {
+			$this->groupVersionsMapper->deleteVersionsForFileIds(array_values($fileIds));
+		}
+	}
+
+	/**
+	 * All file ids currently cached inside a storage jail of the folder.
+	 *
+	 * This covers the rows of files that only have metadata for their current
+	 * version, which happens when the file was never overwritten and no
+	 * physical version file exists yet. The cache is walked through the jail
+	 * rather than by numeric storage id because legacy root-jail folders share
+	 * one backing storage across folders.
+	 *
+	 * @return int[]
+	 */
+	private function getFileIdsInCache(ICache $cache): array {
+		$rootEntry = $cache->get('');
+		if (!$rootEntry) {
+			return [];
+		}
+
+		$fileIds = [];
+		$folderIds = [(int)$rootEntry->getId()];
+		while ($folderIds !== []) {
+			$folderId = (int)array_pop($folderIds);
+			foreach ($cache->getFolderContentsById($folderId) as $child) {
+				if ($child->getMimeType() === ICacheEntry::DIRECTORY_MIMETYPE) {
+					$folderIds[] = (int)$child->getId();
+				} else {
+					$fileIds[] = (int)$child->getId();
+				}
+			}
+		}
+
+		return $fileIds;
+	}
+
+	/**
+	 * The file ids of all files with physical version files, which are the
+	 * names of the top-level entries of the versions storage.
+	 *
+	 * This covers the rows of files whose filecache entry is already gone,
+	 * e.g. when moving the file to the trash did not keep its id.
+	 *
+	 * @return int[]
+	 */
+	private function getVersionedFileIds(ICache $cache): array {
+		$rootEntry = $cache->get('');
+		if (!$rootEntry) {
+			return [];
+		}
+
+		$fileIds = [];
+		foreach ($cache->getFolderContentsById((int)$rootEntry->getId()) as $child) {
+			$fileId = (int)$child->getName();
+			if ($fileId > 0) {
+				$fileIds[] = $fileId;
+			}
+		}
+
+		return $fileIds;
 	}
 
 	private function getObjectStorageKey(int $folderId): string {
