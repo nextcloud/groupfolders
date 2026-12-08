@@ -41,7 +41,7 @@
     "Team" : "Team",
     "User" : "Benutzer",
     "Unknown" : "Unbekannt",
-    "Users, groups, and teams that can manage advanced permissions" : "Es konnte nicht nach Benutzern, Gruppen und Teams gesucht werden",
+    "Users, groups, and teams that can manage advanced permissions" : "Benutzer, Gruppen und Teams, die erweiterte Berechtigungen verwalten können",
     "Users/groups that can manage" : "Benutzer/Gruppen, die verwalten können",
     "{size} used" : "{size} verwendet",
     "Could not save changes. Please try again." : "Änderungen konnten nicht gespeichert werden. Bitte erneut versuchen.",
