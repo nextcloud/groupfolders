@@ -339,12 +339,15 @@ class TrashBackend implements ITrashBackend {
 			// second granularity, so concurrent deletes of same-named files
 			// can collide.  Retry with an incremented timestamp on conflict.
 			$time = time();
-			for ($retry = 0; $retry < 5; $retry++) {
+			for ($retry = 0; $retry < 10; $retry++) {
 				try {
 					$this->trashManager->addTrashItem($folderId, $name, $time, $originalLocation, $fileEntry->getId(), $deletedBy?->getUID() ?? '');
 					break;
 				} catch (\OCP\DB\Exception $e) {
-					if ($e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+					if (
+						$e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION
+						&& $retry < 9 // will retry again.
+					) {
 						$time++;
 					} else {
 						throw $e;
