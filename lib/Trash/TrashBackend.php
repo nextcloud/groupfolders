@@ -9,6 +9,8 @@ declare (strict_types=1);
 namespace OCA\GroupFolders\Trash;
 
 use OC\Encryption\Exceptions\DecryptionFailedException;
+use OC\Files\Node\NonExistingFile;
+use OC\Files\Node\NonExistingFolder;
 use OC\Files\Storage\Wrapper\Jail;
 use OC\Files\View;
 use OCA\Files_Trashbin\Events\BeforeNodeRestoredEvent;
