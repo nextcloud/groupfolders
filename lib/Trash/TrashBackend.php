@@ -180,7 +180,7 @@ class TrashBackend implements ITrashBackend {
 					$target = '';
 				}
 
-				$target .= $info['filename'];
+				$target .= ($target !== '' && !str_ends_with($target, '/') ? '/' : '') . $info['filename'];
 				$target .= ' (' . $i . ')';
 
 				if (isset($info['extension'])) {

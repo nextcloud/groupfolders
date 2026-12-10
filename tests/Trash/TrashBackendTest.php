@@ -387,6 +387,29 @@ class TrashBackendTest extends TestCase {
 		$this->logout();
 	}
 
+	public function testRestoreFileWithNameConflictKeepsOriginalDirectory(): void {
+		$this->loginAsUser('manager');
+
+		$parent = $this->managerUserFolder->newFolder("{$this->folderName}/parent");
+		$folder = $parent->newFolder('child');
+		$file = $folder->newFile('report.txt', 'deleted content');
+		$file->delete();
+
+		$current = $folder->newFile('report.txt', 'current content');
+		$previous = $folder->newFile('report (1).txt', 'previous restore');
+
+		$trashItems = $this->trashBackend->listTrashRoot($this->managerUser);
+		$this->assertCount(1, $trashItems);
+		$this->trashBackend->restoreItem($trashItems[0]);
+
+		$restored = $folder->get('report (2).txt');
+		$this->assertInstanceOf(File::class, $restored);
+		$this->assertSame('deleted content', $restored->getContent());
+		$this->assertSame('current content', $current->getContent());
+		$this->assertSame('previous restore', $previous->getContent());
+		$this->logout();
+	}
+
 	public function testRestoreNoOriginalLocation(): void {
 		$folder = $this->managerUserFolder->get($this->folderName);
 		$this->assertInstanceOf(Folder::class, $folder);
