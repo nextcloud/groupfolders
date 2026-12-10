@@ -9,8 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\Tests\TeamSpace;
 
+use OCA\GroupFolders\Mount\GroupMountPoint;
 use OCA\GroupFolders\TeamSpace\TeamSpaceProvider;
 use OCA\GroupFolders\TeamSpace\TeamSpaceService;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
+use OCP\Files\NotFoundException;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\Teams\TeamFolder;
@@ -20,6 +25,7 @@ use Test\TestCase;
 class TeamSpaceProviderTest extends TestCase {
 	private TeamSpaceService&MockObject $service;
 	private IURLGenerator&MockObject $urlGenerator;
+	private IRootFolder&MockObject $rootFolder;
 	private TeamSpaceProvider $provider;
 
 	#[\Override]
@@ -28,11 +34,51 @@ class TeamSpaceProviderTest extends TestCase {
 
 		$this->service = $this->createMock(TeamSpaceService::class);
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
+		$this->rootFolder = $this->createMock(IRootFolder::class);
 		$this->provider = new TeamSpaceProvider(
 			$this->service,
 			$this->createMock(IL10N::class),
 			$this->urlGenerator,
+			$this->rootFolder,
 		);
+	}
+
+	public function testGetTeamFolderNodeReturnsTheMatchingReadableMount(): void {
+		$this->service->method('getTeamSpaceForCircle')->willReturn(new TeamFolder(42, 'Engineering'));
+		$userFolder = $this->createMock(IUserFolder::class);
+		$this->rootFolder->method('getUserFolder')->with('alice')->willReturn($userFolder);
+		$node = $this->createMock(Folder::class);
+		$userFolder->method('get')->with('/Engineering')->willReturn($node);
+		$mount = $this->createMock(GroupMountPoint::class);
+		$mount->method('getFolderId')->willReturn(42);
+		$mount->method('getMountPoint')->willReturn('/alice/files/Engineering/');
+		$node->method('getMountPoint')->willReturn($mount);
+		$node->method('getPath')->willReturn('/alice/files/Engineering');
+		$node->method('isReadable')->willReturn(true);
+
+		$this->assertSame($node, $this->provider->getTeamFolderNode('team-1', 'alice'));
+	}
+
+	public function testGetTeamFolderNodeRejectsAnotherMount(): void {
+		$this->service->method('getTeamSpaceForCircle')->willReturn(new TeamFolder(42, 'Engineering'));
+		$userFolder = $this->createMock(IUserFolder::class);
+		$this->rootFolder->method('getUserFolder')->willReturn($userFolder);
+		$node = $this->createMock(Folder::class);
+		$userFolder->method('get')->willReturn($node);
+		$mount = $this->createMock(GroupMountPoint::class);
+		$mount->method('getFolderId')->willReturn(43);
+		$node->method('getMountPoint')->willReturn($mount);
+
+		$this->assertNull($this->provider->getTeamFolderNode('team-1', 'alice'));
+	}
+
+	public function testGetTeamFolderNodeReturnsNullWhenNotMounted(): void {
+		$this->service->method('getTeamSpaceForCircle')->willReturn(new TeamFolder(42, 'Engineering'));
+		$userFolder = $this->createMock(IUserFolder::class);
+		$this->rootFolder->method('getUserFolder')->willReturn($userFolder);
+		$userFolder->method('get')->willThrowException(new NotFoundException());
+
+		$this->assertNull($this->provider->getTeamFolderNode('team-1', 'alice'));
 	}
 
 	public function testGetSharedWithReturnsAllFoldersAssignedToTeam(): void {
