@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\TeamSpace;
 
+use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Mount\FolderStorageManager;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Teams\Team;
 use OCP\Teams\TeamFolder;
 use Psr\Log\LoggerInterface;
@@ -39,6 +41,7 @@ class TeamSpaceService {
 		private readonly FolderManager $folderManager,
 		private readonly FolderStorageManager $folderStorageManager,
 		private readonly LoggerInterface $logger,
+		private readonly IEventDispatcher $eventDispatcher,
 	) {
 	}
 
@@ -106,6 +109,8 @@ class TeamSpaceService {
 			throw $e;
 		}
 
+		$this->dispatchLinked($folderId, $circleId);
+
 		return $folderId;
 	}
 
@@ -164,6 +169,10 @@ class TeamSpaceService {
 			'circleId' => $circleId,
 			'folderId' => $folderId,
 		]);
+		$this->eventDispatcher->dispatchTyped(Operation::TeamFolderUnlinked->event('The groupfolder with id %d was unlinked from the team "%s"', [
+			'folderId' => $folderId,
+			'circleId' => $circleId,
+		]));
 
 		return $folderId;
 	}
@@ -314,11 +323,19 @@ class TeamSpaceService {
 				&& !$folder->isTeamSpace()
 				&& $this->folderManager->isExclusivelyAssignedToCircle($folderId, $circleId)) {
 				$this->folderManager->markAsTeamFolder($folderId);
+				$this->dispatchLinked($folderId, $circleId);
 				return;
 			}
 		}
 
 		throw new \InvalidArgumentException('The folder is not available for this team');
+	}
+
+	private function dispatchLinked(int $folderId, string $circleId): void {
+		$this->eventDispatcher->dispatchTyped(Operation::TeamFolderLinked->event('The groupfolder with id %d was linked to the team "%s"', [
+			'folderId' => $folderId,
+			'circleId' => $circleId,
+		]));
 	}
 
 	/**
