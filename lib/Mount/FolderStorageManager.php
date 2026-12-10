@@ -111,7 +111,10 @@ class FolderStorageManager {
 			$storage = $this->getBaseStorageForFolderSeparateStorageLocal($folderId, $init);
 		}
 
-		if ($folder?->acl && $user) {
+		// Same as getBaseStorageForFolderRootJail(): the trash doesn't get the ACL wrapper, as TrashBackend does its own
+		// ACL filtering. With the wrapper, a folder created with --acl-no-default-permission gave regular users
+		// permission 0 on the trash root, so moving a deleted file there failed with a NotFoundException (HTTP 500).
+		if ($folder?->acl && $user && $type !== 'trash') {
 			$aclManager = $this->aclManagerFactory->getACLManager($user);
 			$storage = new ACLStorageWrapper([
 				'storage' => $storage,
