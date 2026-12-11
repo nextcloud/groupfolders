@@ -31,6 +31,7 @@
     "Remove access rule" : "Kendu atzipen araua",
     "Save" : "Save",
     "None" : "Bat ere ez",
+    "Delete \"{mountPoint}\"" : "Ezabatu \"{mountPoint}\"",
     "Delete \"{folderName}\"?" : "Ezabatu \"{folderName}\"?",
     "Are you sure you want to delete \"{folderName}\" and all files inside? This operation cannot be undone" : "Ziur zaude \"{folderName}\" eta bere barneko fitxategi guztiak ezabatu nahi dituzula? Eragiketa hau ezin da desegin",
     "Cancel" : "Cancel",
