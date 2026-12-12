@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\TeamSpace;
 
+use OCA\GroupFolders\AppInfo\Application;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Mount\FolderStorageManager;
+use OCP\IAppConfig;
 use OCP\Teams\Team;
 use OCP\Teams\TeamFolder;
 use Psr\Log\LoggerInterface;
@@ -35,10 +37,14 @@ use Psr\Log\LoggerInterface;
 class TeamSpaceService {
 	private const string APP_DIRECTORY_NAME = '.system';
 
+	/** App config key: optional parent path for newly created team folders, e.g. "Teams". */
+	public const string CONFIG_PARENT = 'team_folder_parent';
+
 	public function __construct(
 		private readonly FolderManager $folderManager,
 		private readonly FolderStorageManager $folderStorageManager,
 		private readonly LoggerInterface $logger,
+		private readonly IAppConfig $appConfig,
 	) {
 	}
 
@@ -351,38 +357,60 @@ class TeamSpaceService {
 	/**
 	 * Generate a unique mount point based on the given base name.
 	 *
-	 * Falls back to a generic name if the sanitized base name is empty.
+	 * Falls back to a generic name if the sanitized base name is empty. The
+	 * configured parent path (if any) is prepended. The folder name must also
+	 * be unique among the basenames of all folders, because the DAV
+	 * groupfolders home resolves folders by basename.
 	 */
 	public function generateUniqueMountPoint(string $baseName): string {
-		$mountPoint = $this->sanitizeMountPoint($baseName);
+		$name = $this->sanitizeMountPoint($baseName);
 
-		if ($mountPoint === '') {
-			$mountPoint = 'team-space';
+		if ($name === '') {
+			$name = 'team-space';
 		}
 
-		if (!$this->folderManager->mountPointExists($mountPoint)) {
-			return $mountPoint;
-		}
+		$parent = $this->getParentPath();
+		$prefix = $parent === '' ? '' : $parent . '/';
 
+		$candidate = $name;
 		$counter = 1;
-		do {
-			$candidate = $mountPoint . ' (' . $counter . ')';
+		while ($this->folderManager->folderNameExists($candidate) || $this->folderManager->mountPointExists($prefix . $candidate)) {
+			$candidate = $name . ' (' . $counter . ')';
 			$counter++;
-		} while ($this->folderManager->mountPointExists($candidate));
+		}
 
-		return $candidate;
+		return $prefix . $candidate;
+	}
+
+	/**
+	 * The configured parent path for new team folders, sanitized per segment
+	 * ("" when unset).
+	 */
+	private function getParentPath(): string {
+		$raw = $this->appConfig->getValueString(Application::APP_ID, self::CONFIG_PARENT, '');
+		$segments = preg_split('#[/\\\\]+#', $raw) ?: [];
+		$segments = array_filter(
+			array_map(fn (string $segment): string => $this->sanitizeMountPoint($segment), $segments),
+			static fn (string $segment): bool => $segment !== '',
+		);
+
+		return implode('/', $segments);
 	}
 
 	/**
 	 * Sanitize a string so it can be used as a team folder mount point.
 	 *
-	 * Strips control characters, path separators and backslashes, and limits
-	 * the length to a safe value for the `mount_point` column.
+	 * Strips control characters, path separators and backslashes, normalizes
+	 * to Unicode NFC (like FolderManager::trimMountpoint()), rejects "." and
+	 * "..", and limits the length to a safe value for the `mount_point` column.
 	 */
 	public function sanitizeMountPoint(string $name): string {
 		$name = trim($name);
 		$name = preg_replace('/[\x00-\x1f\/\\\\]+/', '', $name) ?? '';
-		$name = trim($name);
+		$name = trim(FolderManager::normalizeUnicode($name));
+		if ($name === '.' || $name === '..') {
+			return '';
+		}
 
 		$max = 255;
 		if (mb_strlen($name) > $max) {

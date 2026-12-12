@@ -13,8 +13,10 @@ use OCA\GroupFolders\ACL\UserMapping\IUserMappingManager;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
 use OCA\GroupFolders\Folder\FolderManager;
+use OCA\GroupFolders\Migration\TrimMountpointsRepairStep;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\ResponseDefinitions;
+use OCP\AppFramework\OCS\OCSBadRequestException;
 use OCP\Constants;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -25,6 +27,7 @@ use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\IUser;
+use OCP\Migration\IOutput;
 use OCP\Server;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -921,5 +924,91 @@ class FolderManagerTest extends TestCase {
 
 		// No exception thrown — the folder is a regular group folder again.
 		$this->addToAssertionCount(1);
+	}
+
+	private function allowUnlimitedDefaultQuota(): void {
+		$this->config->expects($this->any())
+			->method('getSystemValueInt')
+			->with('groupfolders.quota.default', FileInfo::SPACE_UNLIMITED)
+			->willReturn(FileInfo::SPACE_UNLIMITED);
+	}
+
+	public function testTeamFolderCanBeMovedBelowParent(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$folderId = $this->manager->createFolder('team-space-move');
+		$this->manager->markAsTeamFolder($folderId);
+
+		$this->manager->renameFolder($folderId, 'Teams/team-space-move');
+		$this->assertSame('Teams/team-space-move', $this->manager->getFolder($folderId)?->mountPoint);
+
+		$this->manager->renameFolder($folderId, 'team-space-move');
+		$this->assertSame('team-space-move', $this->manager->getFolder($folderId)?->mountPoint);
+	}
+
+	public function testTeamFolderBasenameChangeRejected(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$folderId = $this->manager->createFolder('team-space-rename');
+		$this->manager->markAsTeamFolder($folderId);
+
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('belongs to a team');
+		$this->manager->renameFolder($folderId, 'Teams/other-name');
+	}
+
+	public function testTeamFolderMoveRejectedWhenNameUsedElsewhere(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$this->manager->createFolder('Elsewhere/team-space-clash');
+		$folderId = $this->manager->createFolder('Teams/team-space-clash');
+		$this->manager->markAsTeamFolder($folderId);
+
+		try {
+			$this->manager->renameFolder($folderId, 'team-space-clash');
+			$this->fail('Expected the move to be rejected');
+		} catch (OCSBadRequestException $e) {
+			$this->assertStringContainsString('already exists', $e->getMessage());
+		}
+		$this->assertSame('Teams/team-space-clash', $this->manager->getFolder($folderId)?->mountPoint);
+	}
+
+	public function testTeamFolderMoveComparesNamesInNfc(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$this->manager->createFolder("Elsewhere/Mu\u{0308}nchen-team");
+		$folderId = $this->manager->createFolder("Teams/M\u{00FC}nchen-team");
+		$this->manager->markAsTeamFolder($folderId);
+
+		$this->expectException(OCSBadRequestException::class);
+		$this->manager->renameFolder($folderId, "M\u{00FC}nchen-team");
+	}
+
+	public function testFolderNameExistsExcludesFolderItself(): void {
+		$this->allowUnlimitedDefaultQuota();
+		$folderId = $this->manager->createFolder('Teams/team-space-self');
+
+		$this->assertTrue($this->manager->folderNameExists('team-space-self'));
+		$this->assertFalse($this->manager->folderNameExists('team-space-self', $folderId));
+		$this->assertFalse($this->manager->folderNameExists('team-space-none'));
+	}
+
+	public function testKeepsFolderNameComparesNfcBasenames(): void {
+		$this->assertTrue(FolderManager::keepsFolderName('X', 'Teams/X'));
+		$this->assertTrue(FolderManager::keepsFolderName("Mu\u{0308}nchen", "M\u{00FC}nchen"));
+		$this->assertFalse(FolderManager::keepsFolderName('X', 'Teams/Y'));
+		$this->assertFalse(FolderManager::keepsFolderName('X', 'X/Y'));
+	}
+
+	/**
+	 * The repair step normalizes mount points to NFC; for a team folder this
+	 * must not hit the rename guard.
+	 */
+	public function testTrimMountpointsRepairStepNormalizesTeamFolder(): void {
+		$nfd = "Mu\u{0308}nchen";
+		$nfc = "M\u{00FC}nchen";
+		$this->allowUnlimitedDefaultQuota();
+		$folderId = $this->manager->createFolder($nfd);
+		$this->manager->markAsTeamFolder($folderId);
+
+		(new TrimMountpointsRepairStep($this->manager))->run($this->createMock(IOutput::class));
+
+		$this->assertSame($nfc, $this->manager->getFolder($folderId)?->mountPoint);
 	}
 }
