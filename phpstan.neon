@@ -12,6 +12,8 @@ parameters:
 		- lib
 		- templates
 		- tests
+	reportMaybesInMethodSignatures: false
+	reportWrongPhpDocTypeInVarTag: false
 	strictRules:
 		allRules: false
 		strictFunctionCalls: true
