@@ -32,8 +32,8 @@ class Version802000Date20201119112624 extends SimpleMigrationStep {
 	}
 
 	/**
-	 * @param non-empty-string $tableName
-	 * @param non-empty-string $columnName
+	 * @param non-empty-lowercase-string $tableName
+	 * @param non-empty-lowercase-string $columnName
 	 */
 	protected function ensureColumnIsNullable(ISchemaWrapper $schema, string $tableName, string $columnName): bool {
 		$table = $schema->getTable($tableName);
