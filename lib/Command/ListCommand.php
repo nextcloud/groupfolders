@@ -123,6 +123,6 @@ class ListCommand {
 			return 'none';
 		}
 
-		return implode(', ', array_filter(self::PERMISSION_NAMES, fn (int $possiblePermission): bool => ($possiblePermission & $permissions) === $permissions, ARRAY_FILTER_USE_KEY));
+		return implode(', ', array_filter(self::PERMISSION_NAMES, fn (int $possiblePermission): bool => ($possiblePermission & $permissions) === $possiblePermission, ARRAY_FILTER_USE_KEY));
 	}
 }
