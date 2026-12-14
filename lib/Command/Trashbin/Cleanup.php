@@ -58,7 +58,7 @@ class Cleanup {
 
 			foreach ($folders as $folder) {
 				if ($folder->id === $folderIdInt) {
-					if (!$force && !$input->confirm('Are you sure you want to empty the trashbin of your group folder with id ' . $folderIdInt . ', this can not be undone (y/N).', false)) {
+					if (!$force && !$input->confirm('Are you sure you want to empty the trashbin of your group folder with id ' . $folderIdInt . ', this can not be undone.', false)) {
 						return -1;
 					}
 
@@ -72,7 +72,7 @@ class Cleanup {
 
 			return -1;
 		} else {
-			if (!$force && !$input->confirm('Are you sure you want to empty the trashbin of your group folders, this can not be undone (y/N).', false)) {
+			if (!$force && !$input->confirm('Are you sure you want to empty the trashbin of your group folders, this can not be undone.', false)) {
 				return -1;
 			}
 

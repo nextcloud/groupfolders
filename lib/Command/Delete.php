@@ -38,7 +38,7 @@ class Delete extends FolderCommand {
 			return ExitCode::Failure;
 		}
 
-		if ($force || $input->confirm('Are you sure you want to delete the group folder ' . $folder->mountPoint . ' and all files within, this cannot be undone (y/N).', false)) {
+		if ($force || $input->confirm('Are you sure you want to delete the group folder ' . $folder->mountPoint . ' and all files within, this cannot be undone.', false)) {
 			$this->folderStorageManager->deleteStoragesForFolder($folder);
 			$this->folderManager->removeFolder($folder->id);
 		}
