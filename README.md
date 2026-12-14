@@ -42,6 +42,24 @@ Once configured, the folders will show up in the home folder for each user in th
 
 Team folders are the main storage for teams and have a 1:1 relationship with a team. Their lifecycle and permissions are managed by the team integration, while group folders remain freely configurable by administrators.
 
+### Parent folder for team folders
+
+By default new team folders are created at the top level. To create them below a parent path instead, set the app config value `team_folder_parent`:
+
+```
+occ config:app:set groupfolders team_folder_parent --value="Teams"
+```
+
+The value can also be a nested path such as `Org/Teams`. It only applies to newly created team folders. The name of a team folder (the last path segment) must be unique among all group and team folders, so a numeric suffix like `Engineering (1)` is added if the name is already used elsewhere.
+
+Existing team folders can be moved to another parent path, but their name has to stay the same (renaming is only possible after unlinking the folder from its team):
+
+```
+occ groupfolders:rename <folder_id> "Teams/<name>"
+```
+
+Via the API use `PUT /folders/{id}` with `mountPoint`, or `POST /folders/{id}/mountpoint` with `mountpoint`. A move is rejected if another folder already uses the same name.
+
 ## Group folder data storage
 
 Where and how group folder data is stored depends on your Nextcloud instance’s storage configuration.
