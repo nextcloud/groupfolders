@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\GroupFolders\Versions;
 
 use OCP\AppFramework\Db\QBMapper;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /**
@@ -65,5 +66,21 @@ class GroupVersionsMapper extends QBMapper {
 		return $qb->delete($this->getTableName())
 			->where($qb->expr()->eq('file_id', $qb->createNamedParameter($fileId)))
 			->executeStatement();
+	}
+
+	/**
+	 * @param int[] $fileIds
+	 */
+	public function deleteVersionsForFileIds(array $fileIds): int {
+		$deleted = 0;
+		foreach (array_chunk($fileIds, 1000) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+
+			$deleted += $qb->delete($this->getTableName())
+				->where($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+				->executeStatement();
+		}
+
+		return $deleted;
 	}
 }
