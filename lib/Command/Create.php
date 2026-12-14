@@ -37,7 +37,7 @@ class Create {
 		$name = $this->folderManager->trimMountpoint($name);
 
 		// Check if the folder name is valid
-		if (empty($name)) {
+		if ($name === '') {
 			$output->writeln('<error>Folder name cannot be empty</error>');
 			return ExitCode::Failure;
 		}
