@@ -10,12 +10,12 @@ namespace OCA\GroupFolders\ACL;
 
 use OCA\GroupFolders\ACL\UserMapping\IUserMapping;
 use OCA\GroupFolders\ACL\UserMapping\IUserMappingManager;
+use OCA\GroupFolders\AuditLog\Operation;
 use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IDBConnection;
 use OCP\IUser;
-use OCP\Log\Audit\CriticalActionPerformedEvent;
 
 class RuleManager {
 	public function __construct(
@@ -375,11 +375,11 @@ class RuleManager {
 					'permissions' => $rule->getPermissions(),
 					'mask' => $rule->getMask(),
 					'fileId' => $rule->getFileId(),
-					'user' => $rule->getUserMapping()->getDisplayName(),
+					'group' => $rule->getUserMapping()->getDisplayName(),
 				];
 			}
 
-			$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent($logMessage, $params));
+			$this->eventDispatcher->dispatchTyped(Operation::AclRuleUpdated->event($logMessage, $params));
 		} else {
 			$query = $this->connection->getQueryBuilder();
 			$query->insert('group_folders_acl')
@@ -410,7 +410,7 @@ class RuleManager {
 				];
 			}
 
-			$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent($logMessage, $params));
+			$this->eventDispatcher->dispatchTyped(Operation::AclRuleCreated->event($logMessage, $params));
 		}
 	}
 
@@ -436,6 +436,6 @@ class RuleManager {
 			];
 		}
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent($logMessage, $params));
+		$this->eventDispatcher->dispatchTyped(Operation::AclRuleDeleted->event($logMessage, $params));
 	}
 }

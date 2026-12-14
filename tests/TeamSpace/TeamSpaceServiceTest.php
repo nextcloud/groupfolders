@@ -9,14 +9,17 @@ declare(strict_types=1);
 
 namespace OCA\GroupFolders\Tests\TeamSpace;
 
+use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Folder\FolderWithMappingsAndCache;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\TeamSpace\TeamSpaceService;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Cache\IScanner;
 use OCP\Files\Storage\IStorage;
+use OCP\Log\Audit\CriticalActionPerformedEvent;
 use OCP\Teams\Team;
 use OCP\Teams\TeamFolder;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -26,6 +29,7 @@ use Test\TestCase;
 class TeamSpaceServiceTest extends TestCase {
 	private FolderManager&MockObject $folderManager;
 	private FolderStorageManager&MockObject $folderStorageManager;
+	private IEventDispatcher&MockObject $eventDispatcher;
 	private TeamSpaceService $service;
 
 	#[\Override]
@@ -34,10 +38,12 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager = $this->createMock(FolderManager::class);
 		$this->folderManager->method('trimMountpoint')->willReturnArgument(0);
 		$this->folderStorageManager = $this->createMock(FolderStorageManager::class);
+		$this->eventDispatcher = $this->createMock(IEventDispatcher::class);
 		$this->service = new TeamSpaceService(
 			$this->folderManager,
 			$this->folderStorageManager,
 			$this->createMock(LoggerInterface::class),
+			$this->eventDispatcher,
 		);
 	}
 
@@ -61,6 +67,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager->expects($this->once())->method('addApplicableGroup')->with(42, 'team-1');
 		$this->folderManager->expects($this->once())->method('setManageACL')->with(42, 'circle', 'team-1', true);
 		$this->folderManager->expects($this->once())->method('markAsTeamFolder')->with(42);
+		$this->expectAuditEvent(Operation::TeamFolderLinked, ['folderId' => 42, 'circleId' => 'team-1']);
 
 		$this->assertSame(42, $this->service->createTeamSpace('team-1', 'Engineering', 1024));
 		$this->assertSame(['.system'], $scannedPaths);
@@ -135,6 +142,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager->expects($this->once())->method('markAsGroupFolder')->with(42);
 		$this->folderManager->expects($this->once())->method('removeApplicableGroup')->with(42, 'team-1');
 		$this->folderManager->expects($this->never())->method('removeFolder');
+		$this->expectAuditEvent(Operation::TeamFolderUnlinked, ['folderId' => 42, 'circleId' => 'team-1']);
 
 		$this->assertSame(42, $this->service->unlinkTeamSpace('team-1'));
 	}
@@ -206,6 +214,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager->expects($this->once())
 			->method('markAsTeamFolder')
 			->with(42);
+		$this->expectAuditEvent(Operation::TeamFolderLinked, ['folderId' => 42, 'circleId' => 'team-1']);
 
 		$this->service->linkExistingTeamSpace('team-1', 42);
 	}
@@ -220,6 +229,7 @@ class TeamSpaceServiceTest extends TestCase {
 			->with(42, 'team-1')
 			->willReturn(false);
 		$this->folderManager->expects($this->never())->method('markAsTeamFolder');
+		$this->eventDispatcher->expects($this->never())->method('dispatchTyped');
 
 		$this->expectException(\InvalidArgumentException::class);
 		$this->service->linkExistingTeamSpace('team-1', 42);
@@ -247,5 +257,15 @@ class TeamSpaceServiceTest extends TestCase {
 			[],
 			$this->createMock(ICacheEntry::class),
 		);
+	}
+
+	/**
+	 * @param array<string, string|int> $parameters
+	 */
+	private function expectAuditEvent(Operation $operation, array $parameters): void {
+		$this->eventDispatcher->expects($this->once())
+			->method('dispatchTyped')
+			->with($this->callback(static fn (CriticalActionPerformedEvent $event): bool => $event->getOperation() === $operation->value
+				&& $event->getParameters() === $parameters));
 	}
 }

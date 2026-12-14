@@ -19,6 +19,7 @@ use OCA\Files_Trashbin\Expiration;
 use OCA\Files_Trashbin\Trash\ITrashBackend;
 use OCA\Files_Trashbin\Trash\ITrashItem;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
+use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
 use OCA\GroupFolders\Folder\FolderManager;
@@ -307,6 +308,12 @@ class TrashBackend implements ITrashBackend {
 		if ($item->isRootItem()) {
 			$this->trashManager->removeItem($folderId, $item->getName(), $item->getDeletedTime());
 		}
+
+		$this->eventDispatcher->dispatchTyped(Operation::TrashItemDeleted->event('The trash item "%s" deleted at %d was permanently deleted from the groupfolder with id %d', [
+			'trashPath' => $item->getTrashPath(),
+			'deletedTime' => $item->getDeletedTime(),
+			'folderId' => $folderId,
+		]));
 	}
 
 	public function moveToTrash(IStorage $storage, string $internalPath): bool {
@@ -697,6 +704,8 @@ class TrashBackend implements ITrashBackend {
 		}
 
 		$this->trashManager->emptyTrashbin($folder->id);
+
+		$this->eventDispatcher->dispatchTyped(Operation::TrashEmptied->event('The trash of the groupfolder with id %d was emptied', ['folderId' => $folder->id]));
 	}
 
 	/**

@@ -178,6 +178,35 @@ To manage the users or groups entitled to set advanced permissions, use `occ gro
 
 To disable the advanced permissions feature for a group folder, use `occ groupfolders:permissions <folder_id> --disable`.
 
+## Audit log
+
+With the `admin_audit` app enabled, the following actions are logged with their operation id:
+
+| Operation | Logged when |
+| --- | --- |
+| `groupfolders.folder.created` | A group folder is created |
+| `groupfolders.folder.deleted` | A group folder is deleted |
+| `groupfolders.folder.renamed` | A group folder is renamed |
+| `groupfolders.folder_options.updated` | The options of a group folder are updated |
+| `groupfolders.quota.updated` | The quota of a group folder is changed |
+| `groupfolders.group_access.granted` | A group or team is given access to a group folder |
+| `groupfolders.group_access.revoked` | The access of a group or team to a group folder is revoked |
+| `groupfolders.group_permissions.updated` | The permissions of a group or team on a group folder are changed |
+| `groupfolders.acl_manager.added` | A user, group or team is given advanced permissions management rights |
+| `groupfolders.acl_manager.removed` | Advanced permissions management rights are revoked |
+| `groupfolders.acl.enabled` | Advanced permissions are enabled for a group folder |
+| `groupfolders.acl.disabled` | Advanced permissions are disabled for a group folder |
+| `groupfolders.acl_rule.created` | An advanced permissions rule is created |
+| `groupfolders.acl_rule.updated` | An advanced permissions rule is changed |
+| `groupfolders.acl_rule.deleted` | An advanced permissions rule is deleted |
+| `groupfolders.advanced_permissions.updated` | The advanced permissions of a file or folder are set via WebDAV |
+| `groupfolders.advanced_permissions.cleared` | The advanced permissions of a file or folder are cleared via WebDAV |
+| `groupfolders.trash_item.deleted` | An item is permanently deleted from a group folder trash bin |
+| `groupfolders.trash.emptied` | The trash bin of a group folder is emptied |
+| `groupfolders.version.deleted` | A file version in a group folder is deleted |
+| `groupfolders.team_folder.linked` | A group folder is linked to a team as its team folder |
+| `groupfolders.team_folder.unlinked` | A team folder is unlinked from its team |
+
 ## APIs
 
 ### REST API

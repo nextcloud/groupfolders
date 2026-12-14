@@ -18,6 +18,7 @@ use OCA\Files_Versions\Versions\INeedSyncVersionBackend;
 use OCA\Files_Versions\Versions\IVersion;
 use OCA\Files_Versions\Versions\IVersionBackend;
 use OCA\Files_Versions\Versions\IVersionsImporterBackend;
+use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderDefinitionWithMappings;
 use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
@@ -27,6 +28,7 @@ use OCA\GroupFolders\Mount\GroupMountPoint;
 use OCA\GroupFolders\Mount\MountProvider;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Constants;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\Files\Folder;
@@ -53,6 +55,7 @@ class VersionsBackend implements IVersionBackend, IMetadataVersionBackend, IDele
 		private readonly IUserSession $userSession,
 		private readonly IMountManager $mountManager,
 		private readonly IStorageFactory $storageFactory,
+		private readonly IEventDispatcher $eventDispatcher,
 	) {
 	}
 
@@ -414,6 +417,12 @@ class VersionsBackend implements IVersionBackend, IMetadataVersionBackend, IDele
 			$version->getTimestamp(),
 		);
 		$this->groupVersionsMapper->delete($versionEntity);
+
+		$this->eventDispatcher->dispatchTyped(Operation::VersionDeleted->event('The version %s of the file with id %d in the groupfolder with id %d was deleted', [
+			'revision' => $version->getRevisionId(),
+			'fileId' => $versionFileId,
+			'folderId' => $folder->id,
+		]));
 	}
 
 	public function createVersionEntity(File $file): null {
