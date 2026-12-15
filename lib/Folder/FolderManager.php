@@ -20,6 +20,7 @@ use OCA\GroupFolders\ACL\UserMapping\IUserMapping;
 use OCA\GroupFolders\ACL\UserMapping\IUserMappingManager;
 use OCA\GroupFolders\ACL\UserMapping\UserMapping;
 use OCA\GroupFolders\AppInfo\Application;
+use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\Mount\GroupMountPoint;
 use OCA\GroupFolders\ResponseDefinitions;
@@ -40,7 +41,6 @@ use OCP\IGroup;
 use OCP\IGroupManager;
 use OCP\IUser;
 use OCP\IUserManager;
-use OCP\Log\Audit\CriticalActionPerformedEvent;
 use OCP\Server;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Log\LoggerInterface;
@@ -547,7 +547,7 @@ class FolderManager {
 	}
 
 	private function computeCanManageACL(int $folderId, IUser $user, bool $excludeAdmins): bool {
-		$userId = $user->getUId();
+		$userId = $user->getUID();
 		if (!$excludeAdmins && $this->groupManager->isAdmin($userId)) {
 			return true;
 		}
@@ -963,7 +963,7 @@ class FolderManager {
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($id)));
 		$query->executeStatement();
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('A new groupfolder "%s" was created with id %d', [$mountPoint, $id]));
+		$this->eventDispatcher->dispatchTyped(Operation::FolderCreated->event('A new groupfolder "%s" was created with id %d', ['mountPoint' => $mountPoint, 'folderId' => $id]));
 
 		$this->updateOverwriteHomeFolders();
 
@@ -992,7 +992,7 @@ class FolderManager {
 			]);
 		$query->executeStatement();
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The group "%s" was given access to the groupfolder with id %d', [$groupId, $folderId]));
+		$this->eventDispatcher->dispatchTyped(Operation::GroupAccessGranted->event('The group "%s" was given access to the groupfolder with id %d', ['groupId' => $groupId, 'folderId' => $folderId]));
 	}
 
 	/**
@@ -1025,7 +1025,7 @@ class FolderManager {
 			);
 		$query->executeStatement();
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The group "%s" was revoked access to the groupfolder with id %d', [$groupId, $folderId]));
+		$this->eventDispatcher->dispatchTyped(Operation::GroupAccessRevoked->event('The group "%s" was revoked access to the groupfolder with id %d', ['groupId' => $groupId, 'folderId' => $folderId]));
 	}
 
 	/**
@@ -1059,7 +1059,7 @@ class FolderManager {
 
 		$query->executeStatement();
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The permissions of group "%s" to the groupfolder with id %d was set to %d', [$groupId, $folderId, $permissions]));
+		$this->eventDispatcher->dispatchTyped(Operation::GroupPermissionsUpdated->event('The permissions of group "%s" to the groupfolder with id %d was set to %d', ['groupId' => $groupId, 'folderId' => $folderId, 'permissions' => $permissions]));
 	}
 
 	/**
@@ -1088,8 +1088,13 @@ class FolderManager {
 
 		$this->invalidateFolderAclCache($folderId);
 
-		$action = $manageAcl ? 'given' : 'revoked';
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The %s "%s" was %s acl management rights to the groupfolder with id %d', [$type, $id, $action, $folderId]));
+		$operation = $manageAcl ? Operation::AclManagerAdded : Operation::AclManagerRemoved;
+		$this->eventDispatcher->dispatchTyped($operation->event('The %s "%s" was %s acl management rights to the groupfolder with id %d', [
+			'mappingType' => $type,
+			'mappingId' => $id,
+			'action' => $manageAcl ? 'given' : 'revoked',
+			'folderId' => $folderId,
+		]));
 	}
 
 	/**
@@ -1133,7 +1138,7 @@ class FolderManager {
 
 			$this->invalidateFolderAclCache($folderId);
 
-			$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The groupfolder with id %d was removed', [$folderId]));
+			$this->eventDispatcher->dispatchTyped(Operation::FolderDeleted->event('The groupfolder with id %d was removed', ['folderId' => $folderId]));
 
 			$this->updateOverwriteHomeFolders();
 		} catch (Exception $e) {
@@ -1172,7 +1177,7 @@ class FolderManager {
 			});
 		}
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The quota for groupfolder with id %d was set to %d bytes', [$folderId, $quota]));
+		$this->eventDispatcher->dispatchTyped(Operation::QuotaUpdated->event('The quota for groupfolder with id %d was set to %d bytes', ['folderId' => $folderId, 'quota' => $quota]));
 	}
 
 	/**
@@ -1189,7 +1194,7 @@ class FolderManager {
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The options for groupfolder with id %d were updated', [$folderId]));
+		$this->eventDispatcher->dispatchTyped(Operation::FolderOptionsUpdated->event('The options for groupfolder with id %d were updated', ['folderId' => $folderId]));
 	}
 
 	/**
@@ -1209,7 +1214,7 @@ class FolderManager {
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
 
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The groupfolder with id %d was renamed to "%s"', [$folderId, $newMountPoint]));
+		$this->eventDispatcher->dispatchTyped(Operation::FolderRenamed->event('The groupfolder with id %d was renamed to "%s"', ['folderId' => $folderId, 'mountPoint' => $newMountPoint]));
 
 		$this->updateOverwriteHomeFolders();
 	}
@@ -1499,8 +1504,11 @@ class FolderManager {
 
 		$this->invalidateFolderAclCache($folderId);
 
-		$action = $acl ? 'enabled' : 'disabled';
-		$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('Advanced permissions for the groupfolder with id %d was %s', [$folderId, $action]));
+		$operation = $acl ? Operation::AclEnabled : Operation::AclDisabled;
+		$this->eventDispatcher->dispatchTyped($operation->event('Advanced permissions for the groupfolder with id %d was %s', [
+			'folderId' => $folderId,
+			'action' => $acl ? 'enabled' : 'disabled',
+		]));
 	}
 
 	/**
@@ -1624,12 +1632,12 @@ class FolderManager {
 		$appIdsList = $this->appConfig->getValueArray('files', 'overwrites_home_folders');
 
 		if ($this->hasHomeFolderOverwriteMount()) {
-			if (!in_array(Application::APP_ID, $appIdsList)) {
+			if (!in_array(Application::APP_ID, $appIdsList, true)) {
 				$appIdsList[] = Application::APP_ID;
 				$this->appConfig->setValueArray('files', 'overwrites_home_folders', $appIdsList);
 			}
 		} else {
-			if (in_array(Application::APP_ID, $appIdsList)) {
+			if (in_array(Application::APP_ID, $appIdsList, true)) {
 				$appIdsList = array_values(array_filter($appIdsList, fn ($v): bool => $v !== Application::APP_ID));
 				$this->appConfig->setValueArray('files', 'overwrites_home_folders', $appIdsList);
 			}

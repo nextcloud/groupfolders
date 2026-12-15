@@ -1,5 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+includes:
+    - vendor-bin/phpstan/vendor/phpstan/phpstan-strict-rules/rules.neon
+
 parameters:
 	level: 10
 	phpVersion:
@@ -9,6 +12,14 @@ parameters:
 		- lib
 		- templates
 		- tests
+	reportMaybesInMethodSignatures: false
+	reportWrongPhpDocTypeInVarTag: false
+	strictRules:
+		allRules: false
+		strictFunctionCalls: true
+		disallowedLooseComparison: true
+		disallowedEmpty: true
+		disallowedImplicitArrayCreation: true
 	excludePaths:
 		- tests/stubs
 	scanDirectories:
@@ -35,8 +46,12 @@ parameters:
 		- tests/stubs/oc_files_fileinfo.php
 		- tests/stubs/oc_files_filesystem.php
 		- tests/stubs/oc_files_mount_mountpoint.php
+		- tests/stubs/oc_files_node_file.php
+		- tests/stubs/oc_files_node_folder.php
 		- tests/stubs/oc_files_node_lazyfolder.php
 		- tests/stubs/oc_files_node_node.php
+		- tests/stubs/oc_files_node_nonexistingfile.php
+		- tests/stubs/oc_files_node_nonexistingfolder.php
 		- tests/stubs/oc_files_objectstore_objectstorescanner.php
 		- tests/stubs/oc_files_objectstore_objectstorestorage.php
 		- tests/stubs/oc_files_objectstore_primaryobjectstoreconfig.php
@@ -97,6 +112,8 @@ parameters:
 		- tests/stubs/oca_dav_connector_sabre_principal.php
 		- tests/stubs/oca_files_event_loadadditionalscriptsevent.php
 		- tests/stubs/oca_files_sharing_event_beforetemplaterenderedevent.php
+		- tests/stubs/oca_files_trashbin_events_beforenoderestoredevent.php
+		- tests/stubs/oca_files_trashbin_events_noderestoredevent.php
 		- tests/stubs/oca_files_trashbin_expiration.php
 		- tests/stubs/oca_files_trashbin_storage.php
 		- tests/stubs/oca_files_trashbin_trash_itrashbackend.php
@@ -114,17 +131,6 @@ parameters:
 		- tests/stubs/oca_richdocuments_db_wopi.php
 		- tests/stubs/oca_richdocuments_db_wopimapper.php
 		- tests/stubs/oca_settings_service_authorizedgroupservice.php
-		- tests/stubs/stecman_component_symfony_console_bashcompletion_completion_completionawareinterface.php
-		- tests/stubs/symfony_component_console_command_command.php
-		- tests/stubs/symfony_component_console_exception_invalidargumentexception.php
-		- tests/stubs/symfony_component_console_helper_questionhelper.php
-		- tests/stubs/symfony_component_console_helper_table.php
-		- tests/stubs/symfony_component_console_input_inputargument.php
-		- tests/stubs/symfony_component_console_input_inputinterface.php
-		- tests/stubs/symfony_component_console_input_inputoption.php
-		- tests/stubs/symfony_component_console_output_outputinterface.php
-		- tests/stubs/symfony_component_console_question_confirmationquestion.php
-		- tests/stubs/symfony_component_console_question_question.php
 		- tests/stubs/test_testcase.php
 		- tests/stubs/test_traits_usertrait.php
 		- tests/stubs/php.php

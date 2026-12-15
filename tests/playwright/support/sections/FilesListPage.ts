@@ -110,28 +110,35 @@ export class FilesListPage {
 	 * the menu once the list runs out of room for the name column, so where an
 	 * action renders depends on the view's columns and the viewport.
 	 *
+	 * The row can re-render while the action is triggered, e.g. when the list
+	 * is resized because the sidebar closed, which detaches the open menu and
+	 * may move the action between the menu and the inline buttons. The click
+	 * then fails fast and the lookup starts over on the re-rendered row.
+	 *
 	 * @param row - The row of the file or folder
 	 * @param actionId - Id of the file action, e.g. "details"
 	 */
 	async triggerActionForRow(row: Locator, actionId: string): Promise<void> {
-		await expect(row).toBeVisible()
-		await row.hover()
+		await expect(async () => {
+			await expect(row).toBeVisible()
+			await row.hover()
 
-		// Inline buttons and the menu button render in the same pass, so once any
-		// button of the actions cell is visible the inline button is there if it
-		// renders at all
-		await expect(row.locator('[data-cy-files-list-row-actions] button').first()).toBeVisible()
+			// Inline buttons and the menu button render in the same pass, so once any
+			// button of the actions cell is visible the inline button is there if it
+			// renders at all
+			await expect(row.locator('[data-cy-files-list-row-actions] button').first()).toBeVisible()
 
-		const inlineButton = row.locator(`button[data-cy-files-list-row-action="${escapeAttributeValue(actionId)}"]`)
-		if (await inlineButton.isVisible()) {
-			await inlineButton.click()
-			return
-		}
+			const inlineButton = row.locator(`button[data-cy-files-list-row-action="${escapeAttributeValue(actionId)}"]`)
+			if (await inlineButton.isVisible()) {
+				await inlineButton.click({ timeout: 5000 })
+				return
+			}
 
-		const menu = await this.openActionsMenuForRow(row)
-		// NcActionButton renders a <button role="menuitem"> inside the tagged <li>
-		const entry = menu.locator(`[data-cy-files-list-row-action="${escapeAttributeValue(actionId)}"] button`)
-		await entry.click()
+			const menu = await this.openActionsMenuForRow(row)
+			// NcActionButton renders a <button role="menuitem"> inside the tagged <li>
+			const entry = menu.locator(`[data-cy-files-list-row-action="${escapeAttributeValue(actionId)}"] button`)
+			await entry.click({ timeout: 5000 })
+		}).toPass({ timeout: 30_000 })
 	}
 
 	/**

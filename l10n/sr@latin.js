@@ -9,6 +9,7 @@ OC.L10N.register(
     "Close" : "Zatvori",
     "Share" : "Deljenje",
     "Delete" : "Delete",
+    "Team" : "Tim",
     "User" : "Korisnik",
     "{size} used" : "{size} iskorišćeno",
     "Read" : "Čitaj",

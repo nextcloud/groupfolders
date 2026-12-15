@@ -13,6 +13,7 @@ use OCA\GroupFolders\ACL\ACLManagerFactory;
 use OCA\GroupFolders\ACL\Rule;
 use OCA\GroupFolders\ACL\RuleManager;
 use OCA\GroupFolders\ACL\UserMapping\IUserMapping;
+use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Mount\GroupMountPoint;
 use OCP\Constants;
@@ -21,7 +22,6 @@ use OCP\Files\GenericFileException;
 use OCP\IL10N;
 use OCP\IUser;
 use OCP\IUserSession;
-use OCP\Log\Audit\CriticalActionPerformedEvent;
 use RuntimeException;
 use Sabre\DAV\Exception\BadRequest;
 use Sabre\DAV\INode;
@@ -272,15 +272,15 @@ class ACLPlugin extends ServerPlugin {
 			$formattedRules = array_map(fn (Rule $rule): string => $rule->getUserMapping()->getType() . ' ' . $rule->getUserMapping()->getDisplayName() . ': ' . $rule->formatPermissions(), $rules);
 			if (count($formattedRules)) {
 				$formattedRules = implode(', ', $formattedRules);
-				$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The advanced permissions for "%s" in group folder with ID %d was set to "%s"', [
-					$fileInfo->getInternalPath(),
-					$mount->getFolderId(),
-					$formattedRules,
+				$this->eventDispatcher->dispatchTyped(Operation::AdvancedPermissionsUpdated->event('The advanced permissions for "%s" in group folder with ID %d was set to "%s"', [
+					'path' => $fileInfo->getInternalPath(),
+					'folderId' => $mount->getFolderId(),
+					'rules' => $formattedRules,
 				]));
 			} else {
-				$this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent('The advanced permissions for "%s" in group folder with ID %d was cleared', [
-					$fileInfo->getInternalPath(),
-					$mount->getFolderId(),
+				$this->eventDispatcher->dispatchTyped(Operation::AdvancedPermissionsCleared->event('The advanced permissions for "%s" in group folder with ID %d was cleared', [
+					'path' => $fileInfo->getInternalPath(),
+					'folderId' => $mount->getFolderId(),
 				]));
 			}
 

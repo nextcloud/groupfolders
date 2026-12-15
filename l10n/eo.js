@@ -20,6 +20,7 @@ OC.L10N.register(
     "Write" : "Skribi",
     "Share" : "Kunhavigi",
     "Delete" : "Forigi",
+    "Team" : "Teamo",
     "User" : "Uzanto",
     "Unknown" : "Nekonata",
     "{size} used" : "{size} uzataj",
