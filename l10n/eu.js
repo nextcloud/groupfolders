@@ -50,6 +50,7 @@ OC.L10N.register(
     "List of group folders." : "Talde-karpeta zerrenda.",
     "Default" : "Lehenetsia",
     "Unlimited" : "Mugagabea",
+    "Team folder" : "Talde-karpeta",
     "All" : "Denak"
 },
 "nplurals=2; plural=(n != 1);");
