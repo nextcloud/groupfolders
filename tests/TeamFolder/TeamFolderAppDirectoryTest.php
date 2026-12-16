@@ -7,11 +7,11 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GroupFolders\Tests\TeamSpace;
+namespace OCA\GroupFolders\Tests\TeamFolder;
 
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Mount\FolderStorageManager;
-use OCA\GroupFolders\TeamSpace\TeamFolderAppDirectory;
+use OCA\GroupFolders\TeamFolder\TeamFolderAppDirectory;
 use OCP\Files\Cache\ICache;
 use OCP\Files\Cache\IScanner;
 use OCP\Files\Storage\IStorage;

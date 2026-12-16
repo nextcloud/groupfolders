@@ -11,7 +11,7 @@ namespace OCA\GroupFolders\Migration;
 
 use OCA\GroupFolders\AppInfo\Application;
 use OCA\GroupFolders\Folder\FolderManager;
-use OCA\GroupFolders\TeamSpace\TeamFolderAppDirectory;
+use OCA\GroupFolders\TeamFolder\TeamFolderAppDirectory;
 use OCP\IAppConfig;
 use OCP\Migration\IOutput;
 use OCP\Migration\IRepairStep;

@@ -12,7 +12,7 @@ namespace OCA\GroupFolders\Tests\Migration;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Migration\EnsureTeamFolderAppDirectories;
-use OCA\GroupFolders\TeamSpace\TeamFolderAppDirectory;
+use OCA\GroupFolders\TeamFolder\TeamFolderAppDirectory;
 use OCP\IAppConfig;
 use OCP\Migration\IOutput;
 use PHPUnit\Framework\TestCase;

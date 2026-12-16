@@ -120,7 +120,7 @@ class FolderManagerTest extends TestCase {
 		$this->assertHasFolders([
 			['mount_point' => 'foo', 'groups' => []]
 		]);
-		$this->assertFalse($this->manager->getAllFolders()[$folderId]->isTeamSpace());
+		$this->assertFalse($this->manager->getAllFolders()[$folderId]->isTeamFolder());
 	}
 
 	public function testSetMountpoint(): void {
@@ -664,7 +664,7 @@ class FolderManagerTest extends TestCase {
 	/**
 	 * A team folder must not be shared with other groups.
 	 */
-	public function testAddApplicableGroupRejectedOnTeamSpace(): void {
+	public function testAddApplicableGroupRejectedOnTeamFolder(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-add');
 		$this->manager->markAsTeamFolder($folderId);
 
@@ -727,7 +727,7 @@ class FolderManagerTest extends TestCase {
 	/**
 	 * ACL management on a team folder cannot be changed independently.
 	 */
-	public function testSetManageACLRejectedOnTeamSpace(): void {
+	public function testSetManageACLRejectedOnTeamFolder(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-manage-acl');
 		$this->manager->markAsTeamFolder($folderId);
 
@@ -740,7 +740,7 @@ class FolderManagerTest extends TestCase {
 	 * Advanced permissions (ACL toggle) on a team folder cannot be changed
 	 * independently.
 	 */
-	public function testSetFolderACLRejectedOnTeamSpace(): void {
+	public function testSetFolderACLRejectedOnTeamFolder(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-acl');
 		$this->manager->markAsTeamFolder($folderId);
 
@@ -752,7 +752,7 @@ class FolderManagerTest extends TestCase {
 	/**
 	 * Admins can change the quota of a team folder from the admin settings.
 	 */
-	public function testSetFolderQuotaOnTeamSpace(): void {
+	public function testSetFolderQuotaOnTeamFolder(): void {
 		$folderId = $this->manager->createFolder('team-space-quota');
 		$this->manager->markAsTeamFolder($folderId);
 
@@ -853,13 +853,13 @@ class FolderManagerTest extends TestCase {
 
 		$folder = $this->manager->getAllFolders()[$folderId];
 		$this->assertSame(FolderDefinition::MANAGED_BY_GROUPFOLDERS, $folder->managedBy);
-		$this->assertFalse($folder->isTeamSpace());
+		$this->assertFalse($folder->isTeamFolder());
 
 		$this->manager->markAsTeamFolder($folderId);
 
 		$folder = $this->manager->getAllFolders()[$folderId];
 		$this->assertSame(FolderDefinition::MANAGED_BY_TEAMS, $folder->managedBy);
-		$this->assertTrue($folder->isTeamSpace());
+		$this->assertTrue($folder->isTeamFolder());
 	}
 
 	public function testCountAllFoldersCanFilterByFolderType(): void {

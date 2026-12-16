@@ -7,14 +7,14 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GroupFolders\Tests\TeamSpace;
+namespace OCA\GroupFolders\Tests\TeamFolder;
 
 use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderDefinition;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Folder\FolderWithMappingsAndCache;
-use OCA\GroupFolders\TeamSpace\TeamFolderAppDirectory;
-use OCA\GroupFolders\TeamSpace\TeamSpaceService;
+use OCA\GroupFolders\TeamFolder\TeamFolderAppDirectory;
+use OCA\GroupFolders\TeamFolder\TeamFolderService;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\Cache\ICacheEntry;
 use OCP\Log\Audit\CriticalActionPerformedEvent;
@@ -24,11 +24,11 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
-class TeamSpaceServiceTest extends TestCase {
+class TeamFolderServiceTest extends TestCase {
 	private FolderManager&MockObject $folderManager;
 	private TeamFolderAppDirectory&MockObject $appDirectory;
 	private IEventDispatcher&MockObject $eventDispatcher;
-	private TeamSpaceService $service;
+	private TeamFolderService $service;
 
 	#[\Override]
 	protected function setUp(): void {
@@ -37,7 +37,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager->method('trimMountpoint')->willReturnArgument(0);
 		$this->appDirectory = $this->createMock(TeamFolderAppDirectory::class);
 		$this->eventDispatcher = $this->createMock(IEventDispatcher::class);
-		$this->service = new TeamSpaceService(
+		$this->service = new TeamFolderService(
 			$this->folderManager,
 			$this->appDirectory,
 			$this->createMock(LoggerInterface::class),
@@ -45,53 +45,53 @@ class TeamSpaceServiceTest extends TestCase {
 		);
 	}
 
-	public function testCreateTeamSpaceStoresOnlyTeamSpaceLink(): void {
-		$teamSpace = $this->createTeamSpaceFolder();
+	public function testCreateTeamFolderStoresOnlyTeamFolderLink(): void {
+		$teamFolder = $this->createTeamFolderFolder();
 		$this->folderManager->method('createFolder')->with('Engineering')->willReturn(42);
-		$this->folderManager->method('getFolder')->with(42)->willReturn($teamSpace);
-		$this->appDirectory->expects($this->once())->method('ensureExists')->with($teamSpace);
+		$this->folderManager->method('getFolder')->with(42)->willReturn($teamFolder);
+		$this->appDirectory->expects($this->once())->method('ensureExists')->with($teamFolder);
 		$this->folderManager->expects($this->once())->method('setFolderQuota')->with(42, 1024);
 		$this->folderManager->expects($this->once())->method('addApplicableGroup')->with(42, 'team-1');
 		$this->folderManager->expects($this->once())->method('setManageACL')->with(42, 'circle', 'team-1', true);
 		$this->folderManager->expects($this->once())->method('markAsTeamFolder')->with(42);
 		$this->expectAuditEvent(Operation::TeamFolderLinked, ['folderId' => 42, 'circleId' => 'team-1']);
 
-		$this->assertSame(42, $this->service->createTeamSpace('team-1', 'Engineering', 1024));
+		$this->assertSame(42, $this->service->createTeamFolder('team-1', 'Engineering', 1024));
 	}
 
-	public function testCreateTeamSpaceRollsBackWhenAppDirectoryCannotBeCreated(): void {
-		$teamSpace = $this->createTeamSpaceFolder();
+	public function testCreateTeamFolderRollsBackWhenAppDirectoryCannotBeCreated(): void {
+		$teamFolder = $this->createTeamFolderFolder();
 		$this->folderManager->method('createFolder')->with('Engineering')->willReturn(42);
-		$this->folderManager->method('getFolder')->with(42)->willReturn($teamSpace);
+		$this->folderManager->method('getFolder')->with(42)->willReturn($teamFolder);
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
-		$this->appDirectory->expects($this->once())->method('ensureExists')->with($teamSpace)
+		$this->appDirectory->expects($this->once())->method('ensureExists')->with($teamFolder)
 			->willThrowException(new \RuntimeException('Could not create .system'));
 		$this->folderManager->expects($this->once())->method('markAsGroupFolder')->with(42);
 		$this->folderManager->expects($this->once())->method('removeFolder')->with(42);
 
 		$this->expectException(\RuntimeException::class);
-		$this->service->createTeamSpace('team-1', 'Engineering');
+		$this->service->createTeamFolder('team-1', 'Engineering');
 	}
 
 	public function testUpgradeUsesPublicTeamValue(): void {
 		$team = new Team('team-1', 'Engineering', null);
-		$teamSpace = $this->createTeamSpaceFolder();
+		$teamFolder = $this->createTeamFolderFolder();
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
 		$this->folderManager->method('mountPointExists')->willReturn(false);
 		$this->folderManager->expects($this->once())->method('createFolder')->with('Engineering')->willReturn(42);
-		$this->folderManager->method('getFolder')->with(42)->willReturn($teamSpace);
-		$this->appDirectory->expects($this->once())->method('ensureExists')->with($teamSpace);
+		$this->folderManager->method('getFolder')->with(42)->willReturn($teamFolder);
+		$this->appDirectory->expects($this->once())->method('ensureExists')->with($teamFolder);
 		$this->folderManager->expects($this->once())->method('markAsTeamFolder')->with(42);
 
-		$this->assertSame(42, $this->service->upgradeTeamSpace($team));
+		$this->assertSame(42, $this->service->upgradeTeamFolder($team));
 	}
 
-	public function testGetTeamSpaceForCircleDoesNotAccessStorage(): void {
+	public function testGetTeamFolderForCircleDoesNotAccessStorage(): void {
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(42);
-		$this->folderManager->expects($this->once())->method('getFolder')->with(42)->willReturn($this->createTeamSpaceFolder());
+		$this->folderManager->expects($this->once())->method('getFolder')->with(42)->willReturn($this->createTeamFolderFolder());
 		$this->appDirectory->expects($this->never())->method('ensureExists');
 
-		$folder = $this->service->getTeamSpaceForCircle('team-1');
+		$folder = $this->service->getTeamFolderForCircle('team-1');
 
 		$this->assertInstanceOf(TeamFolder::class, $folder);
 		$this->assertSame(42, $folder->getId());
@@ -99,12 +99,12 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->assertSame(0, $folder->getQuota());
 	}
 
-	public function testGetTeamSpaceForCircleReturnsNullForUnlinkedTeam(): void {
+	public function testGetTeamFolderForCircleReturnsNullForUnlinkedTeam(): void {
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
 		$this->folderManager->expects($this->never())->method('getFolder');
 		$this->appDirectory->expects($this->never())->method('ensureExists');
 
-		$this->assertNull($this->service->getTeamSpaceForCircle('team-1'));
+		$this->assertNull($this->service->getTeamFolderForCircle('team-1'));
 	}
 
 	public function testUnlinkKeepsFolderAndResetsTeamFlag(): void {
@@ -114,10 +114,10 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager->expects($this->never())->method('removeFolder');
 		$this->expectAuditEvent(Operation::TeamFolderUnlinked, ['folderId' => 42, 'circleId' => 'team-1']);
 
-		$this->assertSame(42, $this->service->unlinkTeamSpace('team-1'));
+		$this->assertSame(42, $this->service->unlinkTeamFolder('team-1'));
 	}
 
-	public function testUpdateTeamSpaceQuotaReturnsUpdatedFolder(): void {
+	public function testUpdateTeamFolderQuotaReturnsUpdatedFolder(): void {
 		$this->folderManager->expects($this->once())
 			->method('getFolderIdByTeamCircleId')
 			->with('team-1')
@@ -128,9 +128,9 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->folderManager->expects($this->once())
 			->method('getFolder')
 			->with(42)
-			->willReturn($this->createTeamSpaceFolder());
+			->willReturn($this->createTeamFolderFolder());
 
-		$folder = $this->service->updateTeamSpaceQuota('team-1', 1024);
+		$folder = $this->service->updateTeamFolderQuota('team-1', 1024);
 
 		$this->assertSame(42, $folder->getId());
 		$this->assertSame('Engineering', $folder->getMountPoint());
@@ -172,7 +172,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->assertSame(42, $folders[0]->getId());
 	}
 
-	public function testLinkExistingTeamSpaceRequiresExclusiveTeamAssignment(): void {
+	public function testLinkExistingTeamFolderRequiresExclusiveTeamAssignment(): void {
 		$folder = new FolderDefinition(42, 'Engineering', 0, false, false, 1, 2, []);
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
 		$this->folderManager->method('getFoldersForCircle')->with('team-1')->willReturn([$folder]);
@@ -186,10 +186,10 @@ class TeamSpaceServiceTest extends TestCase {
 			->with(42);
 		$this->expectAuditEvent(Operation::TeamFolderLinked, ['folderId' => 42, 'circleId' => 'team-1']);
 
-		$this->service->linkExistingTeamSpace('team-1', 42);
+		$this->service->linkExistingTeamFolder('team-1', 42);
 	}
 
-	public function testLinkExistingTeamSpaceDoesNotLinkWhenAppDirectoryCannotBeCreated(): void {
+	public function testLinkExistingTeamFolderDoesNotLinkWhenAppDirectoryCannotBeCreated(): void {
 		$folder = new FolderDefinition(42, 'Engineering', 0, false, false, 1, 2, []);
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
 		$this->folderManager->method('getFoldersForCircle')->with('team-1')->willReturn([$folder]);
@@ -200,10 +200,10 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->eventDispatcher->expects($this->never())->method('dispatchTyped');
 
 		$this->expectException(\RuntimeException::class);
-		$this->service->linkExistingTeamSpace('team-1', 42);
+		$this->service->linkExistingTeamFolder('team-1', 42);
 	}
 
-	public function testLinkExistingTeamSpaceRejectsNonExclusiveAssignment(): void {
+	public function testLinkExistingTeamFolderRejectsNonExclusiveAssignment(): void {
 		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
 		$this->folderManager->method('getFoldersForCircle')->with('team-1')->willReturn([
 			new FolderDefinition(42, 'Engineering', 0, false, false, 1, 2, []),
@@ -217,7 +217,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->eventDispatcher->expects($this->never())->method('dispatchTyped');
 
 		$this->expectException(\InvalidArgumentException::class);
-		$this->service->linkExistingTeamSpace('team-1', 42);
+		$this->service->linkExistingTeamFolder('team-1', 42);
 	}
 
 	public function testPickBaseNameUsesDisplayName(): void {
@@ -228,7 +228,7 @@ class TeamSpaceServiceTest extends TestCase {
 		$this->assertSame('Engineering', $this->service->sanitizeMountPoint("Engi\nnee/rin\\g"));
 	}
 
-	private function createTeamSpaceFolder(): FolderWithMappingsAndCache {
+	private function createTeamFolderFolder(): FolderWithMappingsAndCache {
 		return new FolderWithMappingsAndCache(
 			42,
 			'Engineering',

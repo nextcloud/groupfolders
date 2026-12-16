@@ -972,7 +972,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function addApplicableGroup(int $folderId, string $groupId): void {
-		$this->assertNotTeamSpace($folderId, 'sharing');
+		$this->assertNotTeamFolder($folderId, 'sharing');
 
 		$query = $this->connection->getQueryBuilder();
 
@@ -1031,7 +1031,7 @@ class FolderManager {
 	 */
 	public function setGroupPermissions(int $folderId, string $groupId, int $permissions): void {
 		// The owning team's permissions on a team folder are fixed; they must
-		// not be lowered or removed independently of the team-space link.
+		// not be lowered or removed independently of the team folder link.
 		if ($this->isSoleMappingOfTeamFolder($folderId, $groupId)) {
 			throw new Exception(
 				'This team folder belongs to this team and its permissions cannot be changed independently; '
@@ -1064,7 +1064,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function setManageACL(int $folderId, string $type, string $id, bool $manageAcl): void {
-		$this->assertNotTeamSpace($folderId, 'ACL management');
+		$this->assertNotTeamFolder($folderId, 'ACL management');
 
 		$query = $this->connection->getQueryBuilder();
 
@@ -1103,7 +1103,7 @@ class FolderManager {
 		// The owning app is responsible for unlinking the team folder from its team
 		// before deleting it.
 		$folder = $this->getFolder($folderId);
-		if ($folder !== null && $folder->isTeamSpace()) {
+		if ($folder !== null && $folder->isTeamFolder()) {
 			throw new Exception('This team folder belongs to a team and cannot be deleted directly; unlink it from its team first');
 		}
 
@@ -1182,7 +1182,7 @@ class FolderManager {
 	public function renameFolder(int $folderId, string $newMountPoint): void {
 		// Prevent renaming of team folders (folders that belong to a team).
 		$folder = $this->getFolder($folderId);
-		if ($folder !== null && $folder->isTeamSpace()) {
+		if ($folder !== null && $folder->isTeamFolder()) {
 			throw new Exception('This team folder belongs to a team and cannot be renamed; unlink it from its team first');
 		}
 
@@ -1392,7 +1392,7 @@ class FolderManager {
 	 * Team folders are meant to host the team-specific apps and data of their
 	 * owning team: they must not be shared with other teams/groups, have their
 	 * permissions or ACL management changed, or have their quota altered
-	 * independently of the team-space policy. The owning team's access can
+	 * independently of the team folder policy. The owning team's access can
 	 * only be removed by unlinking the folder from its team first (which
 	 * resets `managed_by` to groupfolders).
 	 *
@@ -1405,7 +1405,7 @@ class FolderManager {
 	 *                          operation, used in the exception message.
 	 * @throws Exception When the folder belongs to a team.
 	 */
-	private function assertNotTeamSpace(int $folderId, string $operation): void {
+	private function assertNotTeamFolder(int $folderId, string $operation): void {
 		if ($this->isTeamFolder($folderId)) {
 			throw new Exception(
 				'This team folder belongs to a team and its ' . $operation
@@ -1418,7 +1418,7 @@ class FolderManager {
 	 * Whether the folder is managed by teams.
 	 *
 	 * Lighter than {@see getFolder()} (no filecache join), used by the
-	 * team-space guards. Returns false if the folder does not exist.
+	 * team folder guards. Returns false if the folder does not exist.
 	 *
 	 * @throws Exception
 	 */
@@ -1465,7 +1465,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function setFolderACL(int $folderId, bool $acl): void {
-		$this->assertNotTeamSpace($folderId, 'advanced permissions');
+		$this->assertNotTeamFolder($folderId, 'advanced permissions');
 
 		$query = $this->connection->getQueryBuilder();
 

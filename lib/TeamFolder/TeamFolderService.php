@@ -7,7 +7,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GroupFolders\TeamSpace;
+namespace OCA\GroupFolders\TeamFolder;
 
 use OCA\GroupFolders\AuditLog\Operation;
 use OCA\GroupFolders\Folder\FolderDefinition;
@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
  * Orchestrates the lifecycle of team folders that belong to a
  * team (circle).
  *
- * This is the single owner of the team-space lifecycle. A folder is flagged as
+ * This is the single owner of the team folder lifecycle. A folder is flagged as
  * a team folder via the `managed_by` column on `group_folders` (set via
  * {@see FolderManager::markAsTeamFolder()}); the owning team is the folder's
  * applicable mapping. This app is the only persistence owner of that
@@ -33,7 +33,7 @@ use Psr\Log\LoggerInterface;
  * folder and its contents are preserved so an admin can restore access if
  * needed.
  */
-class TeamSpaceService {
+class TeamFolderService {
 	public function __construct(
 		private readonly FolderManager $folderManager,
 		private readonly TeamFolderAppDirectory $appDirectory,
@@ -52,10 +52,10 @@ class TeamSpaceService {
 	 * @return int The created folder id.
 	 * @throws \Exception on failure.
 	 */
-	public function createTeamSpace(string $circleId, string $mountPoint, int $quota = 0): int {
+	public function createTeamFolder(string $circleId, string $mountPoint, int $quota = 0): int {
 		$mountPoint = $this->folderManager->trimMountpoint($mountPoint);
 		if ($mountPoint === '/') {
-			throw new \Exception('Invalid team space name');
+			throw new \Exception('Invalid team folder name');
 		}
 		$folderId = $this->folderManager->createFolder($mountPoint);
 
@@ -85,7 +85,7 @@ class TeamSpaceService {
 				],
 			);
 			try {
-				// Reset the team flag first so the isTeamSpace guard in
+				// Reset the team flag first so the isTeamFolder guard in
 				// removeFolder() does not reject the rollback.
 				$this->folderManager->markAsGroupFolder($folderId);
 				$this->folderManager->removeFolder($folderId);
@@ -130,7 +130,7 @@ class TeamSpaceService {
 	 * @param string $circleId The circle single id.
 	 * @return int|null The unlinked folder id, or null if no folder was linked.
 	 */
-	public function unlinkTeamSpace(string $circleId): ?int {
+	public function unlinkTeamFolder(string $circleId): ?int {
 		$folderId = $this->folderManager->getFolderIdByTeamCircleId($circleId);
 		if ($folderId === null) {
 			return null;
@@ -153,14 +153,14 @@ class TeamSpaceService {
 	/**
 	 * Remove the team folder that belongs to a team, deleting its contents.
 	 *
-	 * Resets `managed_by` first so the `isTeamSpace` guard in
+	 * Resets `managed_by` first so the `isTeamFolder` guard in
 	 * {@see FolderManager::removeFolder()} does not reject the deletion, then
 	 * deletes the folder.
 	 *
 	 * @param string $circleId The circle single id.
 	 * @return bool Whether a folder was found and removed.
 	 */
-	public function removeTeamSpace(string $circleId): bool {
+	public function removeTeamFolder(string $circleId): bool {
 		$folderId = $this->folderManager->getFolderIdByTeamCircleId($circleId);
 		if ($folderId === null) {
 			return false;
@@ -189,7 +189,7 @@ class TeamSpaceService {
 	 * @return int The folder id (existing or newly created).
 	 * @throws \Exception on failure.
 	 */
-	public function upgradeTeamSpace(Team $team, int $quota = 0): int {
+	public function upgradeTeamFolder(Team $team, int $quota = 0): int {
 		$circleId = $team->getId();
 
 		$existing = $this->folderManager->getFolderIdByTeamCircleId($circleId);
@@ -199,7 +199,7 @@ class TeamSpaceService {
 
 		$mountPoint = $this->generateUniqueMountPoint($this->pickBaseName($team));
 
-		return $this->createTeamSpace($circleId, $mountPoint, $quota);
+		return $this->createTeamFolder($circleId, $mountPoint, $quota);
 	}
 
 	/**
@@ -207,7 +207,7 @@ class TeamSpaceService {
 	 *
 	 * @return TeamFolder|null
 	 */
-	public function getTeamSpaceForCircle(string $circleId): ?TeamFolder {
+	public function getTeamFolderForCircle(string $circleId): ?TeamFolder {
 		$folderId = $this->folderManager->getFolderIdByTeamCircleId($circleId);
 		if ($folderId === null) {
 			return null;
@@ -222,24 +222,24 @@ class TeamSpaceService {
 	}
 
 	/**
-	 * Update the storage quota of the team space belonging to the given team.
+	 * Update the storage quota of the team folder belonging to the given team.
 	 *
 	 * @param string $circleId The circle single id.
 	 * @param int $quota Quota in bytes; zero means unlimited.
 	 * @return TeamFolder The updated folder.
-	 * @throws \RuntimeException if no team space is linked to the team.
+	 * @throws \RuntimeException if no team folder is linked to the team.
 	 */
-	public function updateTeamSpaceQuota(string $circleId, int $quota): TeamFolder {
+	public function updateTeamFolderQuota(string $circleId, int $quota): TeamFolder {
 		$folderId = $this->folderManager->getFolderIdByTeamCircleId($circleId);
 		if ($folderId === null) {
-			throw new \RuntimeException('No team space linked to this team');
+			throw new \RuntimeException('No team folder linked to this team');
 		}
 
 		$this->folderManager->setFolderQuota($folderId, $quota);
 
 		$folder = $this->folderManager->getFolder($folderId);
 		if ($folder === null) {
-			throw new \RuntimeException('Team space could not be found after updating quota');
+			throw new \RuntimeException('Team folder could not be found after updating quota');
 		}
 
 		return new TeamFolder($folder->id, $folder->mountPoint, $quota);
@@ -271,7 +271,7 @@ class TeamSpaceService {
 			static fn (FolderDefinition $folder): TeamFolder => new TeamFolder($folder->id, $folder->mountPoint),
 			array_filter(
 				$this->folderManager->getFoldersForCircle($circleId),
-				fn (FolderDefinition $folder): bool => !$folder->isTeamSpace()
+				fn (FolderDefinition $folder): bool => !$folder->isTeamFolder()
 					&& $this->folderManager->isExclusivelyAssignedToCircle($folder->id, $circleId),
 			),
 		));
@@ -284,14 +284,14 @@ class TeamSpaceService {
 	 *
 	 * @throws \InvalidArgumentException When the folder is not eligible.
 	 */
-	public function linkExistingTeamSpace(string $circleId, int $folderId): void {
+	public function linkExistingTeamFolder(string $circleId, int $folderId): void {
 		if ($this->folderManager->getFolderIdByTeamCircleId($circleId) !== null) {
 			return;
 		}
 
 		foreach ($this->folderManager->getFoldersForCircle($circleId) as $folder) {
 			if ($folder->id === $folderId
-				&& !$folder->isTeamSpace()
+				&& !$folder->isTeamFolder()
 				&& $this->folderManager->isExclusivelyAssignedToCircle($folderId, $circleId)) {
 				$this->appDirectory->ensureExists($folder);
 				$this->folderManager->markAsTeamFolder($folderId);
@@ -313,7 +313,7 @@ class TeamSpaceService {
 	/**
 	 * Whether the given circle (looked up by single id) owns a team folder.
 	 */
-	public function hasTeamSpace(string $circleId): bool {
+	public function hasTeamFolder(string $circleId): bool {
 		return $this->folderManager->getFolderIdByTeamCircleId($circleId) !== null;
 	}
 
@@ -333,7 +333,7 @@ class TeamSpaceService {
 			return $singleId;
 		}
 
-		$this->logger->warning('pickBaseName: falling back to generic team-space');
+		$this->logger->warning('pickBaseName: falling back to a generic team folder name');
 		return 'team-space';
 	}
 
