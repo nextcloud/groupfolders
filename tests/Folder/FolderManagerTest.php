@@ -780,6 +780,10 @@ class FolderManagerTest extends TestCase {
 	 * a team folder of that team; only `managed_by` makes the difference.
 	 */
 	public function testGetFolderIdsByTeamCircleIdIgnoresSharedGroupFolders(): void {
+		$this->config->method('getSystemValueInt')
+			->with('groupfolders.quota.default', FileInfo::SPACE_UNLIMITED)
+			->willReturn(FileInfo::SPACE_UNLIMITED);
+
 		$sharedFolderId = $this->manager->createFolder('shared-group-folder');
 		$this->addCircleMapping($sharedFolderId, 'circle-owner');
 
@@ -795,6 +799,9 @@ class FolderManagerTest extends TestCase {
 		$this->assertSame($teamFolderId, $this->manager->getFolderIdByTeamCircleId('circle-owner'));
 		$this->assertSame([], $this->manager->getFolderIdsByTeamCircleId('unknown-circle'));
 		$this->assertNull($this->manager->getFolderIdByTeamCircleId(''));
+
+		$teamFolders = $this->manager->getTeamFolders();
+		$this->assertSame([$teamFolderId, $otherTeamFolderId], array_column($teamFolders, 'id'));
 	}
 
 	public function testTeamCanOwnMultipleTeamFolders(): void {

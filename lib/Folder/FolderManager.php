@@ -1312,6 +1312,24 @@ class FolderManager {
 	}
 
 	/**
+	 * @return list<FolderDefinition>
+	 * @throws Exception
+	 */
+	public function getTeamFolders(): array {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('folder_id', 'mount_point', 'quota', 'acl', 'acl_default_no_permission', 'storage_id', 'root_id', 'options', 'managed_by')
+			->from('group_folders')
+			->where($query->expr()->eq('managed_by', $query->createNamedParameter(FolderDefinition::MANAGED_BY_TEAMS)))
+			->orderBy('folder_id', 'ASC');
+
+		$result = $query->executeQuery();
+		/** @var list<array{folder_id: int|string, mount_point: string, quota: int|string, acl: bool, acl_default_no_permission: bool, storage_id: int|string, root_id: int|string, options: string, managed_by: string}> $rows */
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		return array_map($this->rowToFolder(...), $rows);
+	}
+
+	/**
 	 * Flag a folder as a team folder by setting `managed_by` to teams. The
 	 * owning team is the folder's applicable mapping, which must be added
 	 * beforehand.
