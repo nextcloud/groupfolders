@@ -117,7 +117,7 @@ OC.L10N.register(
     "Open Team folder" : "Teammap openen",
     "List of Team folders." : "Lijst van Team mappen.",
     "No Team folders yet" : "Nog geen teammappen",
-    "Team folders will show up here" : "Teammappen worden hier getoond",
+    "Team folders will show up here" : "Teammappen worden hier weergegeven",
     "Team folder admin delegation" : "Team map beheerder delegatie",
     "Nextcloud allows you to delegate the administration of Team folders to non-admin users." : "Met Nextcloud kun je het beheer van teammappen delegeren aan gebruikers die geen beheerder zijn.",
     "Specify below the groups that will be allowed to manage Team folders and use its API/REST." : "Specificeer hieronder de groepen die toegestaan worden om teammappen te beheren en API/REST te gebruiken.",
