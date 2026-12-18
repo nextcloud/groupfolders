@@ -37,14 +37,18 @@ class EnsureTeamFolderAppDirectories implements IRepairStep {
 			return;
 		}
 
+		$failed = false;
 		foreach ($this->folderManager->getTeamFolders() as $folder) {
 			try {
 				$this->appDirectory->ensureExists($folder);
 			} catch (\Exception $e) {
-				throw new \RuntimeException('Could not repair the app directory for team folder ' . $folder->id . ': ' . $e->getMessage(), 0, $e);
+				$failed = true;
+				$output->warning('Could not repair the app directory for team folder ' . $folder->id . ': ' . $e->getMessage());
 			}
 		}
 
-		$this->appConfig->setValueBool(Application::APP_ID, self::COMPLETED, true);
+		if (!$failed) {
+			$this->appConfig->setValueBool(Application::APP_ID, self::COMPLETED, true);
+		}
 	}
 }

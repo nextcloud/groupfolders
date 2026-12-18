@@ -208,12 +208,7 @@ class TeamFolderService {
 	 * @return TeamFolder|null
 	 */
 	public function getTeamFolderForCircle(string $circleId): ?TeamFolder {
-		$folderId = $this->folderManager->getFolderIdByTeamCircleId($circleId);
-		if ($folderId === null) {
-			return null;
-		}
-
-		$folder = $this->folderManager->getFolder($folderId);
+		$folder = $this->folderManager->getTeamFolderByCircleId($circleId);
 		if ($folder === null) {
 			return null;
 		}

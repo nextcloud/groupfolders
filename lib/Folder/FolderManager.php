@@ -77,6 +77,14 @@ class FolderManager {
 	/** @var array<string, bool> $isSubAdminCache */
 	private array $isSubAdminCache = [];
 
+	/**
+	 * Per-request cache of {@see getTeamFolderByCircleId()}, keyed by circle id.
+	 * Cleared by every method that writes `group_folders` or `group_folders_groups`.
+	 *
+	 * @var array<string, ?FolderDefinition>
+	 */
+	private array $teamFolderByCircleCache = [];
+
 	public function __construct(
 		private readonly IDBConnection $connection,
 		private readonly IGroupManager $groupManager,
@@ -989,6 +997,7 @@ class FolderManager {
 				'permissions' => $query->createNamedParameter(Constants::PERMISSION_ALL),
 			]);
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::GroupAccessGranted->event('The group "%s" was given access to the groupfolder with id %d', ['groupId' => $groupId, 'folderId' => $folderId]));
 	}
@@ -1022,6 +1031,7 @@ class FolderManager {
 				),
 			);
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::GroupAccessRevoked->event('The group "%s" was revoked access to the groupfolder with id %d', ['groupId' => $groupId, 'folderId' => $folderId]));
 	}
@@ -1135,6 +1145,7 @@ class FolderManager {
 			$this->connection->commit();
 
 			$this->invalidateFolderAclCache($folderId);
+			$this->teamFolderByCircleCache = [];
 
 			$this->eventDispatcher->dispatchTyped(Operation::FolderDeleted->event('The groupfolder with id %d was removed', ['folderId' => $folderId]));
 
@@ -1155,6 +1166,7 @@ class FolderManager {
 			->set('quota', $query->createNamedParameter($quota))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::QuotaUpdated->event('The quota for groupfolder with id %d was set to %d bytes', ['folderId' => $folderId, 'quota' => $quota]));
 	}
@@ -1172,6 +1184,7 @@ class FolderManager {
 			->set('options', $query->createNamedParameter(json_encode($options, JSON_THROW_ON_ERROR)))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::FolderOptionsUpdated->event('The options for groupfolder with id %d were updated', ['folderId' => $folderId]));
 	}
@@ -1192,6 +1205,7 @@ class FolderManager {
 			->set('mount_point', $query->createNamedParameter($newMountPoint))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::FolderRenamed->event('The groupfolder with id %d was renamed to "%s"', ['folderId' => $folderId, 'mountPoint' => $newMountPoint]));
 
@@ -1257,6 +1271,7 @@ class FolderManager {
 			$query->andWhere($query->expr()->notIn('folder_id', $query->createNamedParameter($teamFolderIds, IQueryBuilder::PARAM_INT_ARRAY)));
 		}
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$query = $this->connection->getQueryBuilder();
 		$query->delete('group_folders_acl')
@@ -1312,6 +1327,37 @@ class FolderManager {
 	}
 
 	/**
+	 * Look up the first team folder that belongs to the given team with a
+	 * single query and without touching the file cache or storage. The result
+	 * is cached for the rest of the request.
+	 *
+	 * @throws Exception
+	 */
+	public function getTeamFolderByCircleId(string $circleId): ?FolderDefinition {
+		if ($circleId === '') {
+			return null;
+		}
+		if (array_key_exists($circleId, $this->teamFolderByCircleCache)) {
+			return $this->teamFolderByCircleCache[$circleId];
+		}
+
+		$query = $this->connection->getQueryBuilder();
+		$query->select('f.folder_id', 'f.mount_point', 'f.quota', 'f.acl', 'f.acl_default_no_permission', 'f.storage_id', 'f.root_id', 'f.options', 'f.managed_by')
+			->from('group_folders', 'f')
+			->innerJoin('f', 'group_folders_groups', 'g', $query->expr()->eq('f.folder_id', 'g.folder_id'))
+			->where($query->expr()->eq('f.managed_by', $query->createNamedParameter(FolderDefinition::MANAGED_BY_TEAMS)))
+			->andWhere($query->expr()->eq('g.circle_id', $query->createNamedParameter($circleId)))
+			->orderBy('f.folder_id', 'ASC')
+			->setMaxResults(1);
+		$result = $query->executeQuery();
+		/** @var array{folder_id: int|string, mount_point: string, quota: int|string, acl: bool, acl_default_no_permission: bool, storage_id: int|string, root_id: int|string, options: string, managed_by: string}|false $row */
+		$row = $result->fetch();
+		$result->closeCursor();
+
+		return $this->teamFolderByCircleCache[$circleId] = $row === false ? null : $this->rowToFolder($row);
+	}
+
+	/**
 	 * @return list<FolderDefinition>
 	 * @throws Exception
 	 */
@@ -1359,6 +1405,7 @@ class FolderManager {
 			->set('managed_by', $query->createNamedParameter($managedBy))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 	}
 
 	/**
@@ -1473,6 +1520,7 @@ class FolderManager {
 			->set('acl', $query->createNamedParameter((int)$acl, IQueryBuilder::PARAM_INT))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		if ($acl === false) {
 			$query = $this->connection->getQueryBuilder();

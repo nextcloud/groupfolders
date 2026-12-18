@@ -49,18 +49,29 @@ class EnsureTeamFolderAppDirectoriesTest extends TestCase {
 		$repair->run($output);
 	}
 
-	public function testFailedRepairIsNotMarkedComplete(): void {
-		$folder = new FolderDefinition(42, 'Engineering', 0, false, false, 1, 2, [], FolderDefinition::MANAGED_BY_TEAMS);
+	public function testFailedRepairContinuesAndIsNotMarkedComplete(): void {
+		$broken = new FolderDefinition(42, 'Engineering', 0, false, false, 1, 2, [], FolderDefinition::MANAGED_BY_TEAMS);
+		$healthy = new FolderDefinition(43, 'Operations', 0, false, false, 1, 3, [], FolderDefinition::MANAGED_BY_TEAMS);
 		$folderManager = $this->createMock(FolderManager::class);
-		$folderManager->method('getTeamFolders')->willReturn([$folder]);
+		$folderManager->method('getTeamFolders')->willReturn([$broken, $healthy]);
 		$appDirectory = $this->createMock(TeamFolderAppDirectory::class);
-		$appDirectory->method('ensureExists')->with($folder)->willThrowException(new \RuntimeException('Storage unavailable'));
+		$repaired = [];
+		$appDirectory->expects($this->exactly(2))->method('ensureExists')
+			->willReturnCallback(static function (FolderDefinition $folder) use ($broken, &$repaired): void {
+				if ($folder === $broken) {
+					throw new \RuntimeException('Storage unavailable');
+				}
+				$repaired[] = $folder;
+			});
 		$appConfig = $this->createMock(IAppConfig::class);
 		$appConfig->method('getValueBool')->willReturn(false);
 		$appConfig->expects($this->never())->method('setValueBool');
+		$output = $this->createMock(IOutput::class);
+		$output->expects($this->once())->method('warning')
+			->with('Could not repair the app directory for team folder 42: Storage unavailable');
 
-		$this->expectException(\RuntimeException::class);
-		$this->expectExceptionMessage('Could not repair the app directory for team folder 42: Storage unavailable');
-		(new EnsureTeamFolderAppDirectories($folderManager, $appDirectory, $appConfig))->run($this->createMock(IOutput::class));
+		(new EnsureTeamFolderAppDirectories($folderManager, $appDirectory, $appConfig))->run($output);
+
+		$this->assertSame([$healthy], $repaired);
 	}
 }

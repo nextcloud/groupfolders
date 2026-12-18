@@ -804,6 +804,31 @@ class FolderManagerTest extends TestCase {
 		$this->assertSame([$teamFolderId, $otherTeamFolderId], array_column($teamFolders, 'id'));
 	}
 
+	public function testGetTeamFolderByCircleIdIsCachedUntilInvalidated(): void {
+		$folderId = $this->manager->createFolder('team-folder-cached');
+		$this->addCircleMapping($folderId, 'circle-owner');
+		$this->manager->markAsTeamFolder($folderId);
+		$this->manager->setFolderQuota($folderId, 1024);
+
+		$folder = $this->manager->getTeamFolderByCircleId('circle-owner');
+		$this->assertNotNull($folder);
+		$this->assertSame([$folderId, 'team-folder-cached', 1024], [$folder->id, $folder->mountPoint, $folder->quota]);
+		$this->assertNull($this->manager->getTeamFolderByCircleId('unknown-circle'));
+
+		$query = Server::get(IDBConnection::class)->getQueryBuilder();
+		$query->update('group_folders')
+			->set('quota', $query->createNamedParameter(2048))
+			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
+		$query->executeStatement();
+		$this->assertSame(1024, $this->manager->getTeamFolderByCircleId('circle-owner')?->quota);
+
+		$this->manager->setFolderQuota($folderId, 4096);
+		$this->assertSame(4096, $this->manager->getTeamFolderByCircleId('circle-owner')?->quota);
+
+		$this->manager->markAsGroupFolder($folderId);
+		$this->assertNull($this->manager->getTeamFolderByCircleId('circle-owner'));
+	}
+
 	public function testTeamCanOwnMultipleTeamFolders(): void {
 		$firstFolderId = $this->manager->createFolder('team-space-owner-one');
 		$this->addCircleMapping($firstFolderId, 'circle-owner');

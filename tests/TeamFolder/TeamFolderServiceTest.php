@@ -87,8 +87,9 @@ class TeamFolderServiceTest extends TestCase {
 	}
 
 	public function testGetTeamFolderForCircleDoesNotAccessStorage(): void {
-		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(42);
-		$this->folderManager->expects($this->once())->method('getFolder')->with(42)->willReturn($this->createTeamFolderFolder());
+		$this->folderManager->expects($this->once())->method('getTeamFolderByCircleId')->with('team-1')
+			->willReturn(new FolderDefinition(42, 'Engineering', 0, false, false, 1, 99, [], FolderDefinition::MANAGED_BY_TEAMS));
+		$this->folderManager->expects($this->never())->method('getFolder');
 		$this->appDirectory->expects($this->never())->method('ensureExists');
 
 		$folder = $this->service->getTeamFolderForCircle('team-1');
@@ -100,7 +101,7 @@ class TeamFolderServiceTest extends TestCase {
 	}
 
 	public function testGetTeamFolderForCircleReturnsNullForUnlinkedTeam(): void {
-		$this->folderManager->method('getFolderIdByTeamCircleId')->with('team-1')->willReturn(null);
+		$this->folderManager->method('getTeamFolderByCircleId')->with('team-1')->willReturn(null);
 		$this->folderManager->expects($this->never())->method('getFolder');
 		$this->appDirectory->expects($this->never())->method('ensureExists');
 
