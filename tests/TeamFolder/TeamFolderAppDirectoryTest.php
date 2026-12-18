@@ -15,10 +15,12 @@ use OCA\GroupFolders\TeamFolder\TeamFolderAppDirectory;
 use OCP\Files\Cache\ICache;
 use OCP\Files\Cache\IScanner;
 use OCP\Files\Storage\IStorage;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class TeamFolderAppDirectoryTest extends TestCase {
+	/**
+	 * @return array<string, array{bool, bool, bool}>
+	 */
 	public static function directoryStates(): array {
 		return [
 			'missing directory in shared storage' => [false, false, false],
@@ -27,7 +29,9 @@ class TeamFolderAppDirectoryTest extends TestCase {
 		];
 	}
 
-	#[DataProvider('directoryStates')]
+	/**
+	 * @dataProvider directoryStates
+	 */
 	public function testEnsuresDirectoryIsPresentAndIndexed(bool $separateStorage, bool $exists, bool $indexed): void {
 		$folder = new FolderDefinition(42, 'Engineering', 0, false, false, 1, 2, ['separate-storage' => $separateStorage]);
 		$storage = $this->createMock(IStorage::class);
