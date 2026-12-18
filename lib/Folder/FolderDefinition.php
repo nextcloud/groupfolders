@@ -37,7 +37,7 @@ class FolderDefinition {
 	 * Whether this folder belongs to a team (i.e. is a team folder) and
 	 * therefore cannot be deleted or renamed independently of that team.
 	 */
-	public function isTeamSpace(): bool {
+	public function isTeamFolder(): bool {
 		return $this->managedBy === self::MANAGED_BY_TEAMS;
 	}
 }
