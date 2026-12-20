@@ -17,8 +17,11 @@ use OC\Files\Storage\Storage;
 use OC\Files\Storage\Wrapper\Jail;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
 use OCA\GroupFolders\ACL\ACLStorageWrapper;
+use OCA\GroupFolders\ACL\RuleManager;
 use OCA\GroupFolders\AppInfo\Application;
 use OCA\GroupFolders\Folder\FolderDefinition;
+use OCP\Files\Cache\ICache;
+use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
@@ -26,6 +29,7 @@ use OCP\Files\Storage\IStorage;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IUser;
+use Psr\Log\LoggerInterface;
 
 class FolderStorageManager {
 	private readonly bool $enableEncryption;
@@ -38,6 +42,8 @@ class FolderStorageManager {
 		private readonly ACLManagerFactory $aclManagerFactory,
 		private readonly IConfig $config,
 		private readonly PrimaryObjectStoreConfig $primaryObjectStoreConfig,
+		private readonly RuleManager $ruleManager,
+		private readonly LoggerInterface $logger,
 	) {
 		$this->enableEncryption = $this->appConfig->getValueString(Application::APP_ID, 'enable_encryption', 'false') === 'true';
 	}
@@ -266,13 +272,67 @@ class FolderStorageManager {
 	}
 
 	public function deleteStoragesForFolder(FolderDefinition $folder): void {
+		$aclFileIds = [];
+		$storages = [];
 		foreach (['files', 'trash', 'versions', ''] as $type) {
 			$storage = $this->getBaseStorageForFolder($folder->id, $folder->useSeparateStorage(), $folder, null, false, $type);
 			/** @var Cache $cache */
 			$cache = $storage->getCache();
+			if ($type === 'files' || $type === 'trash') {
+				$aclFileIds = array_merge($aclFileIds, $this->getAllEntryIdsInCache($cache));
+			}
+			$storages[] = [$storage, $cache];
+		}
+
+		foreach ($storages as [$storage, $cache]) {
 			$cache->clear();
 			$storage->rmdir('');
 		}
+
+		// Rules are removed only after the files are gone: removing them
+		// earlier would lift deny rules on entries that are still served.
+		// A failure here degrades to the previous leak instead of stranding
+		// a half-deleted folder, since the removal entry points cannot be
+		// retried once the root cache entry is gone.
+		$aclFileIds = array_unique($aclFileIds);
+		if ($aclFileIds !== []) {
+			try {
+				$this->ruleManager->deleteAllRulesForFileIds(array_values($aclFileIds));
+			} catch (Exception $e) {
+				$this->logger->warning('Failed to delete ACL rules for removed group folder ' . $folder->id, ['exception' => $e]);
+			}
+		}
+	}
+
+	/**
+	 * The ids of all entries currently cached inside a storage jail of the
+	 * folder, directories included: ACL rules may attach to any of them.
+	 *
+	 * The cache is walked through the jail rather than by numeric storage id
+	 * because legacy root-jail folders share one backing storage across
+	 * folders.
+	 *
+	 * @return int[]
+	 */
+	private function getAllEntryIdsInCache(ICache $cache): array {
+		$rootEntry = $cache->get('');
+		if (!$rootEntry) {
+			return [];
+		}
+
+		$entryIds = [(int)$rootEntry->getId()];
+		$queue = $entryIds;
+		while ($queue !== []) {
+			$entryId = array_pop($queue);
+			foreach ($cache->getFolderContentsById($entryId) as $child) {
+				$entryIds[] = (int)$child->getId();
+				if ($child->getMimeType() === ICacheEntry::DIRECTORY_MIMETYPE) {
+					$queue[] = (int)$child->getId();
+				}
+			}
+		}
+
+		return $entryIds;
 	}
 
 	private function getObjectStorageKey(int $folderId): string {

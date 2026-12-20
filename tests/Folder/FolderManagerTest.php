@@ -79,6 +79,12 @@ class FolderManagerTest extends TestCase {
 
 		$query = Server::get(IDBConnection::class)->getQueryBuilder();
 		$query->delete('group_folders_groups')->executeStatement();
+
+		$query = Server::get(IDBConnection::class)->getQueryBuilder();
+		$query->delete('group_folders_trash')->executeStatement();
+
+		$query = Server::get(IDBConnection::class)->getQueryBuilder();
+		$query->delete('group_folders_acl')->executeStatement();
 	}
 
 	/**
@@ -921,5 +927,90 @@ class FolderManagerTest extends TestCase {
 
 		// No exception thrown — the folder is a regular group folder again.
 		$this->addToAssertionCount(1);
+	}
+
+	public function testRemoveFolderDeletesTrashRows(): void {
+		$this->config->expects($this->any())
+			->method('getSystemValueInt')
+			->with('groupfolders.quota.default', FileInfo::SPACE_UNLIMITED)
+			->willReturn(FileInfo::SPACE_UNLIMITED);
+
+		$folderId1 = $this->manager->createFolder('foo');
+		$folderId2 = $this->manager->createFolder('bar');
+
+		$db = Server::get(IDBConnection::class);
+		$insertTrash = function (int $folderId) use ($db): void {
+			$query = $db->getQueryBuilder();
+			$query->insert('group_folders_trash')
+				->values([
+					'name' => $query->createNamedParameter('file.txt'),
+					'original_location' => $query->createNamedParameter('sub/file.txt'),
+					'deleted_time' => $query->createNamedParameter(1234567890, IQueryBuilder::PARAM_INT),
+					'folder_id' => $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT),
+				])
+				->executeStatement();
+		};
+		$insertTrash($folderId1);
+		$insertTrash($folderId2);
+
+		$this->manager->removeFolder($folderId1);
+
+		$query = $db->getQueryBuilder();
+		$remaining = array_map(
+			fn (array $row): int => (int)$row['folder_id'],
+			$query->select('folder_id')->from('group_folders_trash')->executeQuery()->fetchAll(),
+		);
+		$this->assertSame([$folderId2], $remaining);
+	}
+
+	public function testDeleteStoragesForFolderDeletesAclRows(): void {
+		$this->config->expects($this->any())
+			->method('getSystemValueInt')
+			->with('groupfolders.quota.default', FileInfo::SPACE_UNLIMITED)
+			->willReturn(FileInfo::SPACE_UNLIMITED);
+
+		$folderId = $this->manager->createFolder('foo');
+		$folder = $this->manager->getFolder($folderId);
+		$this->assertNotNull($folder);
+
+		// a subfolder and a file that carry ACL rules: their filecache entries
+		// disappear with the storage, but the rules are keyed by file id and
+		// would stay behind without the cleanup
+		$filesStorage = $this->folderStorageManager->getBaseStorageForFolder($folder->id, $folder->useSeparateStorage(), $folder, null, false, 'files');
+		$filesStorage->mkdir('sub');
+		$filesStorage->file_put_contents('sub/file.txt', 'content');
+		$filesStorage->getScanner()->scan('');
+		$subEntry = $filesStorage->getCache()->get('sub');
+		$fileEntry = $filesStorage->getCache()->get('sub/file.txt');
+		$this->assertNotFalse($subEntry);
+		$this->assertNotFalse($fileEntry);
+
+		$db = Server::get(IDBConnection::class);
+		$insertAcl = function (int $fileId) use ($db): void {
+			$query = $db->getQueryBuilder();
+			$query->insert('group_folders_acl')
+				->values([
+					'fileid' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
+					'mapping_type' => $query->createNamedParameter('group'),
+					'mapping_id' => $query->createNamedParameter('g1'),
+					'mask' => $query->createNamedParameter(31, IQueryBuilder::PARAM_INT),
+					'permissions' => $query->createNamedParameter(15, IQueryBuilder::PARAM_INT),
+				])
+				->executeStatement();
+		};
+		$insertAcl((int)$subEntry->getId());
+		$insertAcl((int)$fileEntry->getId());
+		// a rule for a file id that does not belong to this folder must stay
+		$foreignFileId = 987654321;
+		$insertAcl($foreignFileId);
+
+		$this->folderStorageManager->deleteStoragesForFolder($folder);
+
+		$query = $db->getQueryBuilder();
+		$remaining = array_map(
+			fn (array $row): int => (int)$row['fileid'],
+			$query->select('fileid')->from('group_folders_acl')->executeQuery()->fetchAll(),
+		);
+		$this->assertSame([$foreignFileId], $remaining);
 	}
 }
