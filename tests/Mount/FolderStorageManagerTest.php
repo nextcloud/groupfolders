@@ -11,6 +11,7 @@ namespace OCA\GroupFolders\Tests\Mount;
 
 use OC\Files\ObjectStore\PrimaryObjectStoreConfig;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
+use OCA\GroupFolders\ACL\RuleManager;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Folder;
@@ -20,6 +21,7 @@ use OCP\IConfig;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
 #[Group('DB')]
@@ -64,6 +66,8 @@ class FolderStorageManagerTest extends TestCase {
 			Server::get(ACLManagerFactory::class),
 			Server::get(IConfig::class),
 			Server::get(PrimaryObjectStoreConfig::class),
+			Server::get(RuleManager::class),
+			Server::get(LoggerInterface::class),
 		);
 	}
 
