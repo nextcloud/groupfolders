@@ -18,12 +18,11 @@ use OCP\IDBConnection;
 use OCP\IUser;
 use OCP\Log\Audit\CriticalActionPerformedEvent;
 use OCP\Server;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-/**
- * @group DB
- */
+#[Group('DB')]
 class RuleManagerTest extends TestCase {
 	private IUserMappingManager&MockObject $userMappingManager;
 	private RuleManager $ruleManager;

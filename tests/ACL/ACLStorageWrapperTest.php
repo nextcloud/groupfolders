@@ -13,9 +13,11 @@ use OCA\GroupFolders\ACL\ACLManager;
 use OCA\GroupFolders\ACL\ACLStorageWrapper;
 use OCP\Constants;
 use OCP\Files\Storage\IStorage;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
+#[Group('DB')]
 class ACLStorageWrapperTest extends TestCase {
 	private ACLManager&MockObject $aclManager;
 	private IStorage $source;

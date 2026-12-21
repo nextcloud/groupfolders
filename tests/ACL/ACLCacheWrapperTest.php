@@ -25,12 +25,11 @@ use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Search\ISearchComparison;
 use OCP\Files\Search\ISearchOrder;
 use OCP\IUser;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-/**
- * @group DB
- */
+#[Group('DB')]
 class ACLCacheWrapperTest extends TestCase {
 	private ACLManager $aclManager;
 	private ICache&MockObject $source;

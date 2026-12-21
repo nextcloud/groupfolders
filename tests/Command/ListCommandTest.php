@@ -18,6 +18,7 @@ use OCP\Constants;
 use OCP\Files\Cache\ICacheEntry;
 use OCP\IGroupManager;
 use OCP\IUserManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Test\TestCase;
 
 class ListCommandTest extends TestCase {
@@ -33,9 +34,7 @@ class ListCommandTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider permissionsProvider
-	 */
+	#[DataProvider('permissionsProvider')]
 	public function testTableListsGroupPermissions(int $permissions, string $expected): void {
 		$folderManager = $this->createMock(FolderManager::class);
 		$folderManager->method('getAllFoldersWithSize')->willReturn([

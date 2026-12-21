@@ -3,19 +3,14 @@
 		 timeoutForSmallTests="900"
 		 timeoutForMediumTests="900"
 		 timeoutForLargeTests="900"
-		 verbose="true"
-		 convertDeprecationsToExceptions="true"
-		 xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/9.3/phpunit.xsd">
-	<coverage>
+		 xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd">
+	<source>
 		<include>
 			<directory suffix=".php">../lib</directory>
 		</include>
-		<report>
-			<html outputDirectory="coverage" lowUpperBound="50" highLowerBound="90"/>
-		</report>
-	</coverage>
+	</source>
 	<testsuite name="Nextcloud - Group folders App Tests">
-		<directory suffix=".php">.</directory>
+		<directory suffix="Test.php">.</directory>
 		<exclude>./stubs/</exclude>
 	</testsuite>
 	<logging/>
