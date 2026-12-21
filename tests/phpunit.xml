@@ -4,11 +4,6 @@
 		 timeoutForMediumTests="900"
 		 timeoutForLargeTests="900"
 		 xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd">
-	<coverage>
-		<report>
-			<html outputDirectory="coverage" lowUpperBound="50" highLowerBound="90"/>
-		</report>
-	</coverage>
 	<source>
 		<include>
 			<directory suffix=".php">../lib</directory>
