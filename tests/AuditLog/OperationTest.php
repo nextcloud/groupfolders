@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\GroupFolders\Tests\AuditLog;
 
 use OCA\GroupFolders\AuditLog\Operation;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Test\TestCase;
 
 class OperationTest extends TestCase {
@@ -24,9 +25,7 @@ class OperationTest extends TestCase {
 		return $cases;
 	}
 
-	/**
-	 * @dataProvider operationProvider
-	 */
+	#[DataProvider('operationProvider')]
 	public function testOperationIdIsValid(Operation $operation): void {
 		$this->assertMatchesRegularExpression('/^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/', $operation->value);
 		$this->assertStringStartsWith('groupfolders.', $operation->value);

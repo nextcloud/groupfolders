@@ -41,12 +41,11 @@ use OCP\IDBConnection;
 use OCP\IUser;
 use OCP\Server;
 use OCP\Share;
+use PHPUnit\Framework\Attributes\Group;
 use Test\TestCase;
 use Test\Traits\UserTrait;
 
-/**
- * @group DB
- */
+#[Group('DB')]
 class TrashBackendTest extends TestCase {
 	use UserTrait;
 

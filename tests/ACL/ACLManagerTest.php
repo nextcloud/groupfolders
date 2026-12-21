@@ -16,12 +16,11 @@ use OCA\GroupFolders\ACL\UserMapping\IUserMappingManager;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCP\Constants;
 use OCP\IUser;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-/**
- * @group DB
- */
+#[Group('DB')]
 class ACLManagerTest extends TestCase {
 	private RuleManager&MockObject $ruleManager;
 	private IUserMappingManager&MockObject $userMappingManager;

@@ -10,6 +10,7 @@ namespace OCA\groupfolders\tests\ACL;
 
 use OCA\GroupFolders\ACL\Rule;
 use OCA\GroupFolders\ACL\UserMapping\IUserMapping;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Test\TestCase;
 
 class RuleTest extends TestCase {
@@ -26,9 +27,7 @@ class RuleTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider permissionsProvider
-	 */
+	#[DataProvider('permissionsProvider')]
 	public function testApplyPermissions(int $input, int $mask, int $permissions, int $expected): void {
 		$rule = new Rule($this->createMock(IUserMapping::class), 0, $mask, $permissions);
 		$this->assertEquals($expected, $rule->applyPermissions($input));
@@ -60,9 +59,9 @@ class RuleTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider mergeRulesProvider
 	 * @param list<array{int, int}> $inputs
 	 */
+	#[DataProvider('mergeRulesProvider')]
 	public function testMergeRules(array $inputs, int $expectedMask, int $expectedPermissions): void {
 		$inputRules = array_map(fn (array $input): Rule => new Rule($this->createMock(IUserMapping::class), 0, $input[0], $input[1]), $inputs);
 

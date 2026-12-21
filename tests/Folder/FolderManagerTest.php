@@ -26,15 +26,15 @@ use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\IUser;
 use OCP\Server;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
 /**
- * @group DB
- *
  * @phpstan-import-type GroupFoldersApplicable from ResponseDefinitions
  */
+#[Group('DB')]
 class FolderManagerTest extends TestCase {
 	private FolderManager $manager;
 	private IGroupManager&MockObject $groupManager;

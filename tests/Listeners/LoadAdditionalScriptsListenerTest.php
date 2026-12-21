@@ -14,6 +14,7 @@ use OCA\Files_Sharing\Event\BeforeTemplateRenderedEvent;
 use OCA\GroupFolders\Listeners\LoadAdditionalScriptsListener;
 use OCP\EventDispatcher\Event;
 use OCP\Util;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Test\TestCase;
 
 class LoadAdditionalScriptsListenerTest extends TestCase {
@@ -42,10 +43,10 @@ class LoadAdditionalScriptsListenerTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider handleProvider
 	 * @param class-string<LoadAdditionalScriptsEvent|BeforeTemplateRenderedEvent> $class
 	 * @param list<string> $expectedScripts
 	 */
+	#[DataProvider('handleProvider')]
 	public function testHandle(string $class, array $expectedScripts): void {
 		$event = $this->createMock($class);
 
