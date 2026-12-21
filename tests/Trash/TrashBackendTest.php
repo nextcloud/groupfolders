@@ -36,12 +36,17 @@ use OCP\Files\Config\IMountProviderCollection;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Mount\IMountManager;
 use OCP\Files\Node;
+use OCP\Files\Storage\IStorageFactory;
 use OCP\IDBConnection;
 use OCP\IUser;
+use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\Server;
 use OCP\Share;
 use PHPUnit\Framework\Attributes\Group;
+use Psr\Log\LoggerInterface;
 use Test\TestCase;
 use Test\Traits\UserTrait;
 
@@ -60,8 +65,6 @@ class TrashBackendTest extends TestCase {
 	private Folder $normalUserFolder;
 	private IUser $managerUser;
 	private IUser $normalUser;
-	/** @var list<array<array-key, mixed>> */
-	private array $postRestoreHooks = [];
 
 	#[\Override]
 	public function setUp(): void {
@@ -415,13 +418,6 @@ class TrashBackendTest extends TestCase {
 		$this->assertTrue($folder->nodeExists('sub'));
 	}
 
-	/**
-	 * @param array<array-key, mixed> $params
-	 */
-	public function recordPostRestore(array $params): void {
-		$this->postRestoreHooks[] = $params;
-	}
-
 	public function testRestoreDispatchesNodeRestoredEvent(): void {
 		$this->loginAsUser('manager');
 
@@ -432,7 +428,6 @@ class TrashBackendTest extends TestCase {
 		};
 		$eventDispatcher = Server::get(IEventDispatcher::class);
 		$eventDispatcher->addListener(NodeRestoredEvent::class, $listener);
-		\OCP\Util::connectHook('\OCA\Files_Trashbin\Trashbin', 'post_restore', $this, 'recordPostRestore');
 
 		try {
 			$file = $this->managerUserFolder->newFile("{$this->folderName}/file.txt", 'content');
@@ -457,14 +452,11 @@ class TrashBackendTest extends TestCase {
 				$this->assertSame("/manager/files/{$this->folderName}/$name", $target->getPath());
 				$this->assertSame($restored->getId(), $target->getId());
 				$this->assertSame($trashPath, $events[$i]->getSource()->getPath());
-				$this->assertCount($i + 1, $this->postRestoreHooks);
-				$this->assertSame("/{$this->folderName}/$name", $this->postRestoreHooks[$i]['filePath']);
 			}
 			$this->assertInstanceOf(File::class, $events[0]->getTarget());
 			$this->assertInstanceOf(Folder::class, $events[1]->getTarget());
 		} finally {
 			$eventDispatcher->removeListener(NodeRestoredEvent::class, $listener);
-			\OC_Hook::clear('\OCA\Files_Trashbin\Trashbin', 'post_restore');
 			$this->logout();
 		}
 	}
@@ -546,16 +538,6 @@ class TrashBackendTest extends TestCase {
 		return $items[0];
 	}
 
-	/**
-	 * post_restore hook slot that deletes the restored file, so it is gone when NodeRestoredEvent is built.
-	 *
-	 * @param array<array-key, mixed> $params
-	 */
-	public function deleteRestoredFile(array $params): void {
-		$this->assertIsString($params['filePath']);
-		$this->managerUserFolder->get(ltrim($params['filePath'], '/'))->delete();
-	}
-
 	public function testRestoreSucceedsWhenTheRestoredNodeIsGoneForTheEvent(): void {
 		$this->loginAsUser('manager');
 
@@ -566,13 +548,43 @@ class TrashBackendTest extends TestCase {
 		};
 		$eventDispatcher = Server::get(IEventDispatcher::class);
 		$eventDispatcher->addListener(NodeRestoredEvent::class, $listener);
-		\OCP\Util::connectHook('\OCA\Files_Trashbin\Trashbin', 'post_restore', $this, 'deleteRestoredFile');
+
+		// Deletes the restored file between the restore and the event, as a concurrent request could
+		$restoredFile = "{$this->folderName}/file.txt";
+		$trashManager = new class(Server::get(IDBConnection::class), $this->managerUserFolder, $restoredFile) extends TrashManager {
+			public function __construct(
+				IDBConnection $connection,
+				private readonly Folder $userFolder,
+				private readonly string $restoredFile,
+			) {
+				parent::__construct($connection);
+			}
+
+			#[\Override]
+			public function removeItem(int $folderId, string $name, int $deletedTime): void {
+				parent::removeItem($folderId, $name, $deletedTime);
+				$this->userFolder->get($this->restoredFile)->delete();
+			}
+		};
+		$trashBackend = new TrashBackend(
+			$this->folderManager,
+			$trashManager,
+			$this->aclManagerFactory,
+			Server::get(IRootFolder::class),
+			Server::get(LoggerInterface::class),
+			Server::get(IUserManager::class),
+			Server::get(IUserSession::class),
+			Server::get(MountProvider::class),
+			Server::get(IMountManager::class),
+			Server::get(IStorageFactory::class),
+			$eventDispatcher,
+		);
 
 		try {
-			$file = $this->managerUserFolder->newFile("{$this->folderName}/file.txt", 'content');
+			$file = $this->managerUserFolder->newFile($restoredFile, 'content');
 			$this->trashBackend->moveToTrash($file->getStorage(), $file->getInternalPath());
 
-			$this->trashBackend->restoreItem($this->getTrashItem('file.txt'));
+			$trashBackend->restoreItem($this->getTrashItem('file.txt'));
 
 			$this->assertCount(1, $events);
 			$target = $events[0]->getTarget();
@@ -580,7 +592,6 @@ class TrashBackendTest extends TestCase {
 			$this->assertSame("/manager/files/{$this->folderName}/file.txt", $target->getPath());
 		} finally {
 			$eventDispatcher->removeListener(NodeRestoredEvent::class, $listener);
-			\OC_Hook::clear('\OCA\Files_Trashbin\Trashbin', 'post_restore');
 			$this->logout();
 		}
 	}

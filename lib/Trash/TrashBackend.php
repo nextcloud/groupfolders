@@ -225,16 +225,8 @@ class TrashBackend implements ITrashBackend {
 			$unwrappedTargetStorage->getUpdater()->renameFromStorage($unwrappedTrashStorage, $unwrappedTrashLocation, $unwrappedTargetLocation);
 		}
 		$this->trashManager->removeItem($folderId, $item->getName(), $item->getDeletedTime());
-		\OCP\Util::emitHook(
-			'\OCA\Files_Trashbin\Trashbin',
-			'post_restore',
-			[
-				'filePath' => '/' . $item->getGroupFolderMountPoint() . '/' . $originalLocation,
-				'trashPath' => $item->getPath(),
-			],
-		);
 
-		// Typed event as dispatched by the server trashbin. The hook above is kept for existing listeners.
+		// Typed event as dispatched by the server trashbin.
 		if (class_exists(NodeRestoredEvent::class)) {
 			// The item is restored at this point, so a failing lookup must not fail the request. As the server
 			// trashbin does, fall back to a node for the path:
