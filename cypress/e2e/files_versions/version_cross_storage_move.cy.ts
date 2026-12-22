@@ -10,7 +10,7 @@ import { assertVersionContent, nameVersion, openVersionsPanel, uploadThreeVersio
 import { closeSidebar, copyFile, moveFile, navigateToFolder } from '../files/filesUtils.ts'
 
 export const clickOnBreadcumbs = (label: string) => {
-	cy.intercept({ method: 'PROPFIND', url: /\/remote.php\/dav\// }).as('propfind')
+	cy.intercept({ method: 'PROPFIND', times: 1, url: /\/remote.php\/dav\// }).as('propfind')
 	cy.get('[data-cy-files-content-breadcrumbs]').contains(label).click()
 	cy.wait('@propfind')
 }

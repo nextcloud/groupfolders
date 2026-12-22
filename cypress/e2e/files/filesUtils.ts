@@ -12,27 +12,35 @@ export const getActionsForFile = (filename: string) => getRowForFile(filename).f
 export const getActionButtonForFileId = (fileid: number) => getActionsForFileId(fileid).findByRole('button', { name: 'Actions' })
 export const getActionButtonForFile = (filename: string) => getActionsForFile(filename).findByRole('button', { name: 'Actions' })
 
+const triggerActionInMenu = (getActionButton: () => Cypress.Chainable<JQuery<HTMLElement>>, actionId: string) => {
+	getActionButton().scrollIntoView()
+	// The actions of a row that just (re-)rendered can still be mounting, so a
+	// click can be a no-op: click until the menu is open, but never while it is
+	// open as that would close it again
+	cy.waitUntil(() => getActionButton().then(($button) => {
+		const menuId = $button.attr('aria-controls')
+		if (menuId && Cypress.$(`#${CSS.escape(menuId)}`).is(':visible')) {
+			return true
+		}
+		// force to avoid issues with overlaying file list header
+		return cy.wrap($button).click({ force: true }).then(() => false)
+	}), { interval: 1000, timeout: 20000 })
+	// Look the action up in the menu of this button only, as the menu of a row
+	// that re-rendered can still be in the document
+	getActionButton().invoke('attr', 'aria-controls').then((menuId) => {
+		cy.get(`#${CSS.escape(String(menuId))}`)
+			.find(`[data-cy-files-list-row-action="${CSS.escape(actionId)}"]`)
+			.find('button')
+			.should('be.visible')
+			.click()
+	})
+}
+
 export const triggerActionForFileId = (fileid: number, actionId: string) => {
-	getActionButtonForFileId(fileid)
-		.as('actionButton')
-		.scrollIntoView()
-	cy.get('@actionButton')
-		.click({ force: true }) // force to avoid issues with overlaying file list header
-	cy.get(`[data-cy-files-list-row-action="${CSS.escape(actionId)}"]`)
-		.find('button')
-		.should('be.visible')
-		.click()
+	triggerActionInMenu(() => getActionButtonForFileId(fileid), actionId)
 }
 export const triggerActionForFile = (filename: string, actionId: string) => {
-	getActionButtonForFile(filename)
-		.as('actionButton')
-		.scrollIntoView()
-	cy.get('@actionButton')
-		.click({ force: true }) // force to avoid issues with overlaying file list header
-	cy.get(`[data-cy-files-list-row-action="${CSS.escape(actionId)}"]`)
-		.find('button')
-		.should('be.visible')
-		.click()
+	triggerActionInMenu(() => getActionButtonForFile(filename), actionId)
 }
 
 export const triggerInlineActionForFileId = (fileid: number, actionId: string) => {
@@ -76,7 +84,7 @@ export const moveFile = (fileName: string, dirPath: string) => {
 
 	cy.get('.file-picker').within(() => {
 		// intercept the copy so we can wait for it
-		cy.intercept('MOVE', /\/(remote|public)\.php\/dav\/files\//).as('moveFile')
+		cy.intercept({ method: 'MOVE', times: 1, url: /\/(remote|public)\.php\/dav\/files\// }).as('moveFile')
 
 		if (dirPath === '/') {
 			// select home folder
@@ -117,7 +125,7 @@ export const copyFile = (fileName: string, dirPath: string) => {
 
 	cy.get('.file-picker').within(() => {
 		// intercept the copy so we can wait for it
-		cy.intercept('COPY', /\/(remote|public)\.php\/dav\/files\//).as('copyFile')
+		cy.intercept({ method: 'COPY', times: 1, url: /\/(remote|public)\.php\/dav\/files\// }).as('copyFile')
 
 		if (dirPath === '/') {
 			// select home folder
@@ -157,7 +165,7 @@ export const renameFile = (fileName: string, newFileName: string) => {
 	triggerActionForFile(fileName, 'rename')
 
 	// intercept the move so we can wait for it
-	cy.intercept('MOVE', /\/(remote|public)\.php\/dav\/files\//).as('moveFile')
+	cy.intercept({ method: 'MOVE', times: 1, url: /\/(remote|public)\.php\/dav\/files\// }).as('moveFile')
 
 	getRowForFile(fileName).find('[data-cy-files-list-row-name] input').clear()
 	getRowForFile(fileName).find('[data-cy-files-list-row-name] input').type(`${newFileName}{enter}`)
@@ -214,13 +222,13 @@ export function closeSidebar() {
 }
 
 export const clickOnBreadcrumbs = (label: string) => {
-	cy.intercept('PROPFIND', /\/remote.php\/dav\//).as('propfind')
+	cy.intercept({ method: 'PROPFIND', times: 1, url: /\/remote.php\/dav\// }).as('propfind')
 	cy.get('[data-cy-files-content-breadcrumbs]').contains(label).click()
 	cy.wait('@propfind')
 }
 
 export const createFolder = (folderName: string) => {
-	cy.intercept('MKCOL', /\/remote.php\/dav\/files\//).as('createFolder')
+	cy.intercept({ method: 'MKCOL', times: 1, url: /\/remote.php\/dav\/files\// }).as('createFolder')
 
 	// TODO: replace by proper data-cy selectors
 	cy.get('[data-cy-upload-picker] .action-item__menutoggle').first().click()

@@ -18,7 +18,7 @@ export interface ShareSetting {
 
 export function createShare(fileName: string, username: string, shareSettings: Partial<ShareSetting> = {}) {
 	openSharingPanel(fileName)
-	cy.intercept('POST', '**/ocs/v2.php/apps/files_sharing/api/v1/shares').as('createShare')
+	cy.intercept({ method: 'POST', times: 1, url: '**/ocs/v2.php/apps/files_sharing/api/v1/shares' }).as('createShare')
 
 	cy.get('#app-sidebar-vue').within(() => {
 		cy.intercept({ times: 1, method: 'GET', url: '**/apps/files_sharing/api/v1/sharees?*' }).as('userSearch')
