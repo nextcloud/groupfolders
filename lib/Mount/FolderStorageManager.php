@@ -29,8 +29,6 @@ use OCP\IUser;
 
 class FolderStorageManager {
 	private readonly bool $enableEncryption;
-	/** @var array<string, Folder> */
-	private array $cachedFolders = [];
 
 	public function __construct(
 		private readonly IRootFolder $rootFolder,
@@ -207,37 +205,13 @@ class FolderStorageManager {
 		bool $inShare = false,
 		string $type = 'files',
 	): IStorage {
-		if (isset($this->cachedFolders['root'])) {
-			$parentFolder = $this->cachedFolders['root'];
-		} else {
-			try {
-				/** @var Folder $parentFolder */
-				$parentFolder = $this->rootFolder->get('__groupfolders');
-			} catch (NotFoundException) {
-				$parentFolder = $this->rootFolder->newFolder('__groupfolders');
-			}
-			$this->cachedFolders['root'] = $parentFolder;
-		}
-
-		if ($type !== 'files') {
-			if (isset($this->cachedFolders[$type])) {
-				$parentFolder = $this->cachedFolders[$type];
-			} else {
-				try {
-					/** @var Folder $parentFolder */
-					$parentFolder = $parentFolder->get($type);
-				} catch (NotFoundException) {
-					$parentFolder = $parentFolder->newFolder($type);
-				}
-				$this->cachedFolders[$type] = $parentFolder;
-			}
-		}
-
+		$parentPath = in_array($type, ['trash', 'versions'], true) ? '__groupfolders/' . $type : '__groupfolders';
 		try {
+			// get the folder by its full path, as getting a parent with an unknown size rescans all of its children
 			/** @var Folder $storageFolder */
-			$storageFolder = $parentFolder->get((string)$folderId);
+			$storageFolder = $this->rootFolder->get($parentPath . '/' . $folderId);
 		} catch (NotFoundException) {
-			$storageFolder = $parentFolder->newFolder((string)$folderId);
+			$storageFolder = $this->getOrCreateRootFolder($parentPath)->newFolder((string)$folderId);
 		}
 		/** @var Storage $rootStorage */
 		$rootStorage = $storageFolder->getStorage();
@@ -267,6 +241,21 @@ class FolderStorageManager {
 			'storage' => $rootStorage,
 			'root' => $rootPath,
 		]);
+	}
+
+	private function getOrCreateRootFolder(string $path): Folder {
+		$folder = $this->rootFolder;
+		foreach (explode('/', $path) as $name) {
+			try {
+				/** @var Folder $child */
+				$child = $folder->get($name);
+			} catch (NotFoundException) {
+				$child = $folder->newFolder($name);
+			}
+			$folder = $child;
+		}
+
+		return $folder;
 	}
 
 	public function deleteStoragesForFolder(FolderDefinition $folder): void {
