@@ -68,7 +68,7 @@ export const uploadThreeVersions = (user: User, fileName: string) => {
 
 export function openVersionsPanel(fileName: string) {
 	// Detect the versions list fetch
-	cy.intercept('PROPFIND', '**/dav/versions/*/versions/**').as('getVersions')
+	cy.intercept({ method: 'PROPFIND', times: 1, url: '**/dav/versions/*/versions/**' }).as('getVersions')
 
 	triggerActionForFile(basename(fileName), 'details')
 	cy.get('[data-cy-sidebar]')
