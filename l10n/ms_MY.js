@@ -2,15 +2,26 @@ OC.L10N.register(
     "groupfolders",
     {
     "Group" : "Group",
+    "Folder name" : "Nama folder",
     "Quota" : "Kuota",
     "Close" : "Tutup",
     "Share" : "Kongsi",
     "Delete" : "Padam",
+    "Team" : "Pasukan",
     "User" : "User",
+    "Unknown" : "Tidak diketahui",
+    "{size} used" : "{size} digunakan",
     "Create" : "Buat",
     "Save" : "Save",
+    "None" : "Tiada",
     "Cancel" : "Cancel",
+    "Actions" : "Tindakan",
+    "Disabled" : "Dinyahdayakan",
     "Edit" : "Sunting",
-    "Previous" : "Sebelum"
+    "Previous" : "Sebelum",
+    "Next" : "Seterusnya",
+    "Default" : "Lalai",
+    "Unlimited" : "Tanpa had",
+    "All" : "Semua"
 },
 "nplurals=1; plural=0;");

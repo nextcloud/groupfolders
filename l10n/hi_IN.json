@@ -1,0 +1,25 @@
+{ "translations": {
+    "Group" : "समूह",
+    "Folder name" : "फ़ोल्डर का नाम",
+    "Quota" : "कोटा",
+    "Close" : "Close",
+    "Share" : "साझा करें",
+    "Delete" : "Delete",
+    "Team" : "टीम",
+    "User" : "उपयोगकर्ता",
+    "Unknown" : "अज्ञात",
+    "{size} used" : "{size} उपयोग किया गया",
+    "Create" : "बनाएँ",
+    "Save" : "Save",
+    "None" : "कोई नहीं",
+    "Cancel" : "Cancel",
+    "Actions" : "क्रियाएँ",
+    "Disabled" : "अक्षम",
+    "Edit" : "संपादित करें",
+    "Previous" : "पिछला",
+    "Next" : "आगे",
+    "Default" : "डिफ़ॉल्ट",
+    "Unlimited" : "असीमित",
+    "All" : "सभी"
+},"pluralForm" :"nplurals=2; plural=(n != 1);"
+}
