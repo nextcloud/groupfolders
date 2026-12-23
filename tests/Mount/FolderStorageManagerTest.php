@@ -12,6 +12,7 @@ namespace OCA\GroupFolders\Tests\Mount;
 use OC\Files\ObjectStore\PrimaryObjectStoreConfig;
 use OCA\GroupFolders\ACL\ACLManagerFactory;
 use OCA\GroupFolders\Mount\FolderStorageManager;
+use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
@@ -110,7 +111,9 @@ class FolderStorageManagerTest extends TestCase {
 
 		$newEtags = [];
 		foreach ($paths as $path) {
-			$newEtags[$path] = $cache->get($path)->getEtag();
+			$entry = $cache->get($path);
+			$this->assertInstanceOf(ICacheEntry::class, $entry);
+			$newEtags[$path] = $entry->getEtag();
 		}
 		$this->assertSame($etags, $newEtags);
 	}
