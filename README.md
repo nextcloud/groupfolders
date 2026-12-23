@@ -133,6 +133,7 @@ If you're unfamiliar with `occ` see [Using the occ command](https://docs.nextclo
 - `occ groupfolders:expire` &rarr; trigger file version and trashbin expiration (see [Nextcloud docs for versioning](https://docs.nextcloud.com/server/latest/admin_manual/configuration_files/file_versioning.html) and [Nextcloud docs for the trash bin](https://docs.nextcloud.com/server/latest/admin_manual/configuration_files/trashbin_configuration.html) for details)
 - `occ groupfolders:group <folder_id> <group_id> [-d|--delete] [write|share|delete]` &rarr; assign groups and their rights to a group folder
 - `occ groupfolders:list` &rarr; list configured group folders
+- `occ groupfolders:migrate-storage [<folder_id>|--all] [--dry-run] [-f|--force]` &rarr; move group folders created before separate storages were introduced to their own storage. The instance is in maintenance mode during the migration, and a database backup is recommended
 - `occ groupfolders:permissions` &rarr; configure advanced permissions (see below for details)
 - `occ groupfolders:quota <folder_id> [<quota>|unlimited]` &rarr; set a quota for a group folder
 - `occ groupfolders:rename <folder_id> <name>` &rarr; rename a group folder
