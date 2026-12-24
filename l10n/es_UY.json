@@ -9,6 +9,7 @@
     "Write" : "Escribir",
     "Share" : "Compartir",
     "Delete" : "Borrar",
+    "Team" : "Equipo",
     "User" : "Usuario",
     "Unknown" : "Desconocido",
     "{size} used" : "{size} usado",
@@ -23,6 +24,7 @@
     "Disabled" : "Deshabilitado",
     "Edit" : "Editar",
     "Previous" : "Anterior",
+    "Next" : "Siguiente",
     "Unlimited" : "Ilimitado",
     "All" : "Todos"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"

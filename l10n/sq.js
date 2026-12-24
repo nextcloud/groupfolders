@@ -13,6 +13,7 @@ OC.L10N.register(
     "Write" : "Shkruaj",
     "Share" : "Shpërndaje",
     "Delete" : "Delete",
+    "Team" : "Ekip",
     "User" : "Përdorues",
     "Unknown" : "I panjohur",
     "{size} used" : "{size} e përdorur",
