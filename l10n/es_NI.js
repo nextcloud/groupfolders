@@ -11,6 +11,7 @@ OC.L10N.register(
     "Write" : "Escribir",
     "Share" : "Compartir",
     "Delete" : "Borrar",
+    "Team" : "Equipo",
     "User" : "Usuario",
     "Unknown" : "Desconocido",
     "{size} used" : "{size} usado",
@@ -25,6 +26,7 @@ OC.L10N.register(
     "Disabled" : "Deshabilitado",
     "Edit" : "Editar",
     "Previous" : "Anterior",
+    "Next" : "Siguiente",
     "Unlimited" : "Ilimitado",
     "All" : "Todos"
 },
