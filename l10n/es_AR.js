@@ -13,6 +13,7 @@ OC.L10N.register(
     "Write" : "Escribir",
     "Share" : "Compartir",
     "Delete" : "Eliminar",
+    "Team" : "Equipo",
     "User" : "Usuario",
     "Unknown" : "Desconocido",
     "{size} used" : "{size} usados",
