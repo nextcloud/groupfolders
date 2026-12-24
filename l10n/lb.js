@@ -12,6 +12,7 @@ OC.L10N.register(
     "User" : "User",
     "Unknown" : "Onbekannt",
     "{size} used" : "{size}benotzt",
+    "Read" : "Liesen",
     "Create" : "Erstellen",
     "Save" : "Save",
     "None" : "Keng",
@@ -21,6 +22,7 @@ OC.L10N.register(
     "Disabled" : "Deaktivéiert",
     "Edit" : "Beaarbechten",
     "Previous" : "Zeréck",
+    "Next" : "Weider",
     "Default" : "Standard",
     "Unlimited" : "Onbegrenzt",
     "All" : "All"
