@@ -67,6 +67,7 @@ folder.
 		<command>OCA\GroupFolders\Command\Rename</command>
 		<command>OCA\GroupFolders\Command\Delete</command>
 		<command>OCA\GroupFolders\Command\Scan</command>
+		<command>OCA\GroupFolders\Command\MigrateStorage</command>
 		<command>OCA\GroupFolders\Command\Trashbin\Cleanup</command>
 	</commands>
 
