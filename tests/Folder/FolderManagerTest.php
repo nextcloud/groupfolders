@@ -15,6 +15,7 @@ use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\ResponseDefinitions;
+use OCA\GroupFolders\TeamSpace\TeamFolderPoolService;
 use OCP\Constants;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -69,6 +70,7 @@ class FolderManagerTest extends TestCase {
 			$this->userMappingManager,
 			$this->folderStorageManager,
 			$this->appConfig,
+			Server::get(TeamFolderPoolService::class),
 		);
 		$this->clean();
 	}
@@ -368,7 +370,7 @@ class FolderManagerTest extends TestCase {
 	public function testGetFoldersForUserSimple(): void {
 		$db = $this->createMock(IDBConnection::class);
 		$manager = $this->getMockBuilder(FolderManager::class)
-			->setConstructorArgs([$db, $this->groupManager, $this->mimeLoader, $this->logger, $this->eventDispatcher, $this->config, $this->userMappingManager, $this->folderStorageManager, $this->appConfig])
+			->setConstructorArgs([$db, $this->groupManager, $this->mimeLoader, $this->logger, $this->eventDispatcher, $this->config, $this->userMappingManager, $this->folderStorageManager, $this->appConfig, Server::get(TeamFolderPoolService::class)])
 			->onlyMethods(['getFoldersForGroups'])
 			->getMock();
 
@@ -398,7 +400,7 @@ class FolderManagerTest extends TestCase {
 	public function testGetFoldersForUserMerge(): void {
 		$db = $this->createMock(IDBConnection::class);
 		$manager = $this->getMockBuilder(FolderManager::class)
-			->setConstructorArgs([$db, $this->groupManager, $this->mimeLoader, $this->logger, $this->eventDispatcher, $this->config, $this->userMappingManager, $this->folderStorageManager, $this->appConfig])
+			->setConstructorArgs([$db, $this->groupManager, $this->mimeLoader, $this->logger, $this->eventDispatcher, $this->config, $this->userMappingManager, $this->folderStorageManager, $this->appConfig, Server::get(TeamFolderPoolService::class)])
 			->onlyMethods(['getFoldersForGroups'])
 			->getMock();
 
@@ -452,7 +454,7 @@ class FolderManagerTest extends TestCase {
 	public function testGetFolderPermissionsForUserMerge(): void {
 		$db = $this->createMock(IDBConnection::class);
 		$manager = $this->getMockBuilder(FolderManager::class)
-			->setConstructorArgs([$db, $this->groupManager, $this->mimeLoader, $this->logger, $this->eventDispatcher, $this->config, $this->userMappingManager, $this->folderStorageManager, $this->appConfig])
+			->setConstructorArgs([$db, $this->groupManager, $this->mimeLoader, $this->logger, $this->eventDispatcher, $this->config, $this->userMappingManager, $this->folderStorageManager, $this->appConfig, Server::get(TeamFolderPoolService::class)])
 			->onlyMethods(['getFoldersForGroups'])
 			->getMock();
 
@@ -666,6 +668,7 @@ class FolderManagerTest extends TestCase {
 	 */
 	public function testAddApplicableGroupRejectedOnTeamSpace(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-add');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		$this->expectException(\Exception::class);
@@ -679,7 +682,7 @@ class FolderManagerTest extends TestCase {
 	 */
 	public function testRemoveApplicableGroupRejectedForOwningTeam(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-remove-owner');
-		$this->manager->addApplicableGroup($folderId, 'circle-owner');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		$this->expectException(\Exception::class);
@@ -698,9 +701,18 @@ class FolderManagerTest extends TestCase {
 			->willReturn(FileInfo::SPACE_UNLIMITED);
 
 		$folderId = $this->manager->createFolder('team-space-guard-remove-other');
-		$this->manager->addApplicableGroup($folderId, 'circle-owner');
-		$this->manager->addApplicableGroup($folderId, 'some-other-group');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
+		// Simulate a mistaken extra share that bypassed the guards.
+		$query = Server::get(IDBConnection::class)->getQueryBuilder();
+		$query->insert('group_folders_groups')
+			->values([
+				'folder_id' => $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT),
+				'group_id' => $query->createNamedParameter('some-other-group'),
+				'circle_id' => $query->createNamedParameter(''),
+				'permissions' => $query->createNamedParameter(Constants::PERMISSION_ALL),
+			]);
+		$query->executeStatement();
 
 		// Should not throw.
 		$this->manager->removeApplicableGroup($folderId, 'some-other-group');
@@ -716,7 +728,7 @@ class FolderManagerTest extends TestCase {
 	 */
 	public function testSetGroupPermissionsRejectedForOwningTeam(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-perms');
-		$this->manager->addApplicableGroup($folderId, 'circle-owner');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		$this->expectException(\Exception::class);
@@ -729,6 +741,7 @@ class FolderManagerTest extends TestCase {
 	 */
 	public function testSetManageACLRejectedOnTeamSpace(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-manage-acl');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		$this->expectException(\Exception::class);
@@ -742,6 +755,7 @@ class FolderManagerTest extends TestCase {
 	 */
 	public function testSetFolderACLRejectedOnTeamSpace(): void {
 		$folderId = $this->manager->createFolder('team-space-guard-acl');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		$this->expectException(\Exception::class);
@@ -754,6 +768,7 @@ class FolderManagerTest extends TestCase {
 	 */
 	public function testSetFolderQuotaOnTeamSpace(): void {
 		$folderId = $this->manager->createFolder('team-space-quota');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		$this->manager->setFolderQuota($folderId, 1024);
@@ -797,16 +812,17 @@ class FolderManagerTest extends TestCase {
 		$this->assertNull($this->manager->getFolderIdByTeamCircleId(''));
 	}
 
-	public function testTeamCanOwnMultipleTeamFolders(): void {
+	public function testTeamCannotOwnMultipleTeamFolders(): void {
 		$firstFolderId = $this->manager->createFolder('team-space-owner-one');
 		$this->addCircleMapping($firstFolderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($firstFolderId);
 
 		$secondFolderId = $this->manager->createFolder('team-space-owner-two');
 		$this->addCircleMapping($secondFolderId, 'circle-owner');
-		$this->manager->markAsTeamFolder($secondFolderId);
 
-		$this->assertSame([$firstFolderId, $secondFolderId], $this->manager->getFolderIdsByTeamCircleId('circle-owner'));
+		$this->expectException(\InvalidArgumentException::class);
+		$this->expectExceptionMessage('The team already has a team folder');
+		$this->manager->markAsTeamFolder($secondFolderId);
 	}
 
 	public function testIsExclusivelyAssignedToCircleRejectsAdditionalMappings(): void {
@@ -843,6 +859,7 @@ class FolderManagerTest extends TestCase {
 			->willReturn(FileInfo::SPACE_UNLIMITED);
 
 		$folderId = $this->manager->createFolder('regular-folder');
+		$this->addCircleMapping($folderId, 'circle-owner');
 
 		$folder = $this->manager->getAllFolders()[$folderId];
 		$this->assertSame(FolderDefinition::MANAGED_BY_GROUPFOLDERS, $folder->managedBy);
@@ -858,6 +875,7 @@ class FolderManagerTest extends TestCase {
 	public function testCountAllFoldersCanFilterByFolderType(): void {
 		$this->manager->createFolder('regular-folder');
 		$teamFolderId = $this->manager->createFolder('team-folder');
+		$this->addCircleMapping($teamFolderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($teamFolderId);
 
 		$this->assertSame(2, $this->manager->countAllFolders());
@@ -868,19 +886,9 @@ class FolderManagerTest extends TestCase {
 	public function testDeleteCircleKeepsTeamFolderMapping(): void {
 		$classicFolderId = $this->manager->createFolder('classic-folder');
 		$teamFolderId = $this->manager->createFolder('team-folder');
+		$this->addCircleMapping($classicFolderId, 'circle-owner');
+		$this->addCircleMapping($teamFolderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($teamFolderId);
-
-		$query = Server::get(IDBConnection::class)->getQueryBuilder();
-		foreach ([$classicFolderId, $teamFolderId] as $folderId) {
-			$query->insert('group_folders_groups')
-				->values([
-					'folder_id' => $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT),
-					'group_id' => $query->createNamedParameter(''),
-					'circle_id' => $query->createNamedParameter('circle-owner'),
-					'permissions' => $query->createNamedParameter(Constants::PERMISSION_ALL),
-				]);
-			$query->executeStatement();
-		}
 
 		$this->manager->deleteCircle('circle-owner');
 
@@ -908,7 +916,7 @@ class FolderManagerTest extends TestCase {
 			->willReturn(FileInfo::SPACE_UNLIMITED);
 
 		$folderId = $this->manager->createFolder('team-space-guard-unlinked');
-		$this->manager->addApplicableGroup($folderId, 'circle-owner');
+		$this->addCircleMapping($folderId, 'circle-owner');
 		$this->manager->markAsTeamFolder($folderId);
 
 		// Unlink: reset team management first.
