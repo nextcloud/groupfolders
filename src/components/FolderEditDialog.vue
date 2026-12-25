@@ -17,7 +17,7 @@ import QuotaSelect from './QuotaSelect.vue'
 import SubmitInput from './SubmitInput.vue'
 import { useFoldersStore } from '../store/folders.ts'
 import { useGroupsStore } from '../store/groups.ts'
-import { isTeamSpace } from '../utils/folder.ts'
+import { isTeamFolder } from '../utils/folder.ts'
 import { isCirclesEnabled } from '../utils/initialState.ts'
 
 const props = defineProps<{
@@ -36,7 +36,7 @@ const groupHeading = isCirclesEnabled
 	? t('groupfolders', 'Group or team')
 	: t('groupfolders', 'Group')
 
-const teamSpace = computed(() => isTeamSpace(props.folder))
+const teamFolder = computed(() => isTeamFolder(props.folder))
 
 const dialogName = computed(() => t('groupfolders', 'Edit "{mountPoint}"', { mountPoint: props.folder.mount_point }))
 
@@ -50,7 +50,7 @@ const aclLabel = computed(() => t('groupfolders', 'Advanced permissions for "{mo
 		:name="dialogName"
 		@closing="emit('close')">
 		<div class="folder-edit">
-			<template v-if="!teamSpace">
+			<template v-if="!teamFolder">
 				<div class="folder-edit__field">
 					<SubmitInput
 						:initialValue="folder.mount_point"
@@ -85,7 +85,7 @@ const aclLabel = computed(() => t('groupfolders', 'Advanced permissions for "{mo
 			</section>
 
 			<section
-				v-if="!teamSpace"
+				v-if="!teamFolder"
 				class="folder-edit__section">
 				<div class="folder-edit__acl">
 					<h3 class="folder-edit__heading">
