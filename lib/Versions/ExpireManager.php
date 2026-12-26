@@ -111,8 +111,8 @@ class ExpireManager {
 			$autoExpire = [];
 		}
 
-		$versionsLeft = array_udiff($versions, $autoExpire, fn (IVersion $a, IVersion $b): int => ($a->getRevisionId() <=> $b->getRevisionId())
-				* ($a->getSourceFile()->getId() <=> $b->getSourceFile()->getId()));
+		$versionsLeft = array_udiff($versions, $autoExpire, fn (IVersion $a, IVersion $b): int => [$a->getSourceFile()->getId(), $a->getRevisionId()]
+				<=> [$b->getSourceFile()->getId(), $b->getRevisionId()]);
 
 		$expired = array_filter($versionsLeft, function (GroupVersion $version) use ($quotaExceeded): bool {
 			// Do not expire current version.
