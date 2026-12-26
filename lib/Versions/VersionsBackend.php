@@ -101,55 +101,60 @@ class VersionsBackend implements IVersionBackend, IMetadataVersionBackend, IDele
 
 		try {
 			$versions = $this->getVersionsForFileFromDB($file, $user);
+			$knownTimestamps = array_map(
+				fn (GroupVersion $version): int => $version->getTimestamp(),
+				$versions,
+			);
 
-			// Early exit if we find any version in the database.
-			// Else we continue to populate the DB from what's on disk.
-			if (count($versions) > 0) {
-				return $versions;
-			}
-
-			// Insert the entry in the DB for the current version.
-			$versionEntity = new GroupVersionEntity();
 			$fileId = $file->getId();
 			if ($fileId === null) {
 				throw new RuntimeException('Failed to get id of file.');
 			}
-			$versionEntity->setFileId($fileId);
-			$versionEntity->setTimestamp($file->getMtime());
-			$versionEntity->setSize($file->getSize());
-			$versionEntity->setMimetype($this->mimeTypeLoader->getId($file->getMimetype()));
-			$versionEntity->setDecodedMetadata([]);
-			$this->groupVersionsMapper->insert($versionEntity);
 
-			// Insert entries in the DB for existing versions.
+			// Insert the entry in the DB for the current version if missing.
+			if (!in_array($file->getMtime(), $knownTimestamps, true)) {
+				$versionEntity = new GroupVersionEntity();
+				$versionEntity->setFileId($fileId);
+				$versionEntity->setTimestamp($file->getMtime());
+				$versionEntity->setSize($file->getSize());
+				$versionEntity->setMimetype($this->mimeTypeLoader->getId($file->getMimetype()));
+				$versionEntity->setDecodedMetadata([]);
+				$this->groupVersionsMapper->insert($versionEntity);
+				$knownTimestamps[] = $file->getMtime();
+			}
+
+			// Insert entries in the DB for versions on disk that have no row yet.
 			$versionsOnFS = $versionsFolder->getDirectoryListing();
 			foreach ($versionsOnFS as $version) {
 				if ($version instanceof Folder) {
 					$this->logger->error('Found an unexpected subfolder inside the group folder version folder.');
 				}
 
-				$versionEntity = new GroupVersionEntity();
-				$fileId = $file->getId();
-				if ($fileId === null) {
-					throw new RuntimeException('Failed to get id of file.');
-				}
-				$versionEntity->setFileId($fileId);
 				// HACK: before this commit, versions were created with the current timestamp instead of the version's mtime.
 				// This means that the name of some versions is the exact mtime of the next version. This behavior is now fixed.
 				// To prevent occasional conflicts between the last version and the current one, we decrement the last version mtime.
 				$mtime = (int)$version->getName();
 				if ($mtime === $file->getMtime()) {
-					$versionEntity->setTimestamp($mtime - 1);
-					$version->move($version->getParent()->getPath() . '/' . ($mtime - 1));
-				} else {
-					$versionEntity->setTimestamp($mtime);
+					$parent = $version->getParent();
+					do {
+						$mtime--;
+					} while ($parent->nodeExists((string)$mtime) || in_array($mtime, $knownTimestamps, true));
+					$version->move($parent->getPath() . '/' . $mtime);
 				}
 
+				if (in_array($mtime, $knownTimestamps, true)) {
+					continue;
+				}
+
+				$versionEntity = new GroupVersionEntity();
+				$versionEntity->setFileId($fileId);
+				$versionEntity->setTimestamp($mtime);
 				$versionEntity->setSize($version->getSize());
 				// Use the main file mimetype for this initialization as the original mimetype is unknown.
 				$versionEntity->setMimetype($this->mimeTypeLoader->getId($file->getMimetype()));
 				$versionEntity->setDecodedMetadata([]);
 				$this->groupVersionsMapper->insert($versionEntity);
+				$knownTimestamps[] = $mtime;
 			}
 
 			return $this->getVersionsForFileFromDB($file, $user);
