@@ -20,6 +20,7 @@ OC.L10N.register(
     "Write" : "כתיבה",
     "Share" : "שיתוף",
     "Delete" : "מחיקה",
+    "Team" : "צוות",
     "User" : "משתמש",
     "Unknown" : "לא ידוע",
     "{size} used" : "{size} בשימוש",
@@ -36,6 +37,7 @@ OC.L10N.register(
     "Disabled" : "מושבת",
     "Edit" : "עריכה",
     "Previous" : "הקודם",
+    "Next" : "הבא",
     "Default" : "ברירת מחדל",
     "Unlimited" : "ללא הגבלה",
     "All" : "הכול"
