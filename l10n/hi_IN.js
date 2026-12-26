@@ -11,6 +11,7 @@ OC.L10N.register(
     "User" : "उपयोगकर्ता",
     "Unknown" : "अज्ञात",
     "{size} used" : "{size} उपयोग किया गया",
+    "Read" : "पढ़ें",
     "Create" : "बनाएँ",
     "Save" : "Save",
     "None" : "कोई नहीं",
