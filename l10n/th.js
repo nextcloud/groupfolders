@@ -8,6 +8,7 @@ OC.L10N.register(
     "Close" : "ปิด",
     "Share" : "แชร์",
     "Delete" : "ลบ",
+    "Team" : "ทีม",
     "User" : "ผู้ใช้",
     "Unknown" : "ไม่ทราบ",
     "{size} used" : "ใช้ไป {size}",

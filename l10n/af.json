@@ -6,8 +6,10 @@
     "Close" : "Close",
     "Share" : "Deel",
     "Delete" : "Skrap",
+    "Team" : "Span",
     "User" : "Gebruiker",
     "{size} used" : "{size} gebruik",
+    "Read" : "Lees",
     "Create" : "Skep",
     "You" : "U",
     "Save" : "Save",
@@ -15,6 +17,7 @@
     "Cancel" : "Cancel",
     "Actions" : "Aksies",
     "Previous" : "Vorige",
+    "Next" : "Volgende",
     "Unlimited" : "Onbeperkte",
     "All" : "Alle"
 },"pluralForm" :"nplurals=2; plural=(n != 1);"
