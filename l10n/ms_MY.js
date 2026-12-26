@@ -11,6 +11,7 @@ OC.L10N.register(
     "User" : "User",
     "Unknown" : "Tidak diketahui",
     "{size} used" : "{size} digunakan",
+    "Read" : "Baca",
     "Create" : "Buat",
     "Save" : "Save",
     "None" : "Tiada",

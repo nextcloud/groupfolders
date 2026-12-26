@@ -8,8 +8,10 @@ OC.L10N.register(
     "Close" : "Close",
     "Share" : "Deel",
     "Delete" : "Skrap",
+    "Team" : "Span",
     "User" : "Gebruiker",
     "{size} used" : "{size} gebruik",
+    "Read" : "Lees",
     "Create" : "Skep",
     "You" : "U",
     "Save" : "Save",
@@ -17,6 +19,7 @@ OC.L10N.register(
     "Cancel" : "Cancel",
     "Actions" : "Aksies",
     "Previous" : "Vorige",
+    "Next" : "Volgende",
     "Unlimited" : "Onbeperkte",
     "All" : "Alle"
 },
