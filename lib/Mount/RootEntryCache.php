@@ -38,6 +38,12 @@ class RootEntryCache extends CacheWrapper {
 		return parent::getId($file);
 	}
 
+	#[\Override]
+	public function getNumericStorageId(): int {
+		// known from the root entry, which spares the query for the storage
+		return $this->rootEntry?->getStorageId() ?? parent::getNumericStorageId();
+	}
+
 	/**
 	 * @param array<string, mixed> $data
 	 */
