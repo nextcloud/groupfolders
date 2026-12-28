@@ -18,6 +18,7 @@ OC.L10N.register(
     "None" : "Geen",
     "Cancel" : "Cancel",
     "Actions" : "Aksies",
+    "Disabled" : "Disabled",
     "Previous" : "Vorige",
     "Next" : "Volgende",
     "Unlimited" : "Onbeperkte",

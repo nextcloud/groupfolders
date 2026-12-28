@@ -15,6 +15,7 @@ OC.L10N.register(
     "Save" : "Save",
     "None" : "Hiç",
     "Cancel" : "Cancel",
+    "Disabled" : "Disabled",
     "Edit" : "Redaktirläň",
     "Default" : "Bellenen"
 },

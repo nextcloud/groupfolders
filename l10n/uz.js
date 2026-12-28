@@ -20,6 +20,7 @@ OC.L10N.register(
     "Cancel" : "Bekor qilish",
     "Actions" : "Faolliklar",
     "Enabled" : "Yoqilgan",
+    "Disabled" : "Disabled",
     "Edit" : "Tahrirlash",
     "Previous" : "Oldingi",
     "Next" : "Keyingisi",

@@ -11,6 +11,7 @@ OC.L10N.register(
     "Create" : "Ստեղծել",
     "Save" : "Save",
     "Cancel" : "Cancel",
+    "Disabled" : "Disabled",
     "Edit" : "մշակել",
     "Previous" : "Նախորդ"
 },
