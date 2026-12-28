@@ -6,6 +6,7 @@ OC.L10N.register(
     "{size} used" : "{size} brúkt",
     "Save" : "Save",
     "Cancel" : "Cancel",
+    "Disabled" : "Disabled",
     "Unlimited" : "Óavmarkað",
     "All" : "Øll"
 },

@@ -8,6 +8,7 @@ OC.L10N.register(
     "Save" : "Save",
     "Cancel" : "Cancel",
     "Actions" : "کړنې",
+    "Disabled" : "Disabled",
     "Unlimited" : "نامحدود"
 },
 "nplurals=2; plural=(n != 1);");

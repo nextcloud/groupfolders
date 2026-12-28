@@ -15,6 +15,7 @@ OC.L10N.register(
     "Save" : "Save",
     "None" : "Chan eil gin",
     "Cancel" : "Cancel",
+    "Disabled" : "Disabled",
     "Edit" : "Deasaich",
     "Default" : "Bunaiteach"
 },

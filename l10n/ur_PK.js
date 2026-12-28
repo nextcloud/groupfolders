@@ -8,6 +8,7 @@ OC.L10N.register(
     "User" : "User",
     "Save" : "Save",
     "Cancel" : "Cancel",
+    "Disabled" : "Disabled",
     "Edit" : "تدوین کریں"
 },
 "nplurals=2; plural=(n != 1);");

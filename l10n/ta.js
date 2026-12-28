@@ -14,6 +14,7 @@ OC.L10N.register(
     "None" : "ஒன்றுமில்லை",
     "Cancel" : "Cancel",
     "Actions" : "செயல்கள்",
+    "Disabled" : "Disabled",
     "Edit" : "தொகுக்க",
     "Previous" : "முன்தைய",
     "All" : "எல்லாம்"

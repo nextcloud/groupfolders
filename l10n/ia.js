@@ -19,6 +19,7 @@ OC.L10N.register(
     "Cancel" : "Cancel",
     "Actions" : "Actiones",
     "Enabled" : "Activate",
+    "Disabled" : "Disabled",
     "Edit" : "Modificar",
     "Previous" : "Previe",
     "Next" : "Proxime",
