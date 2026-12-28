@@ -15,6 +15,7 @@ OC.L10N.register(
     "None" : "Dim",
     "Cancel" : "Cancel",
     "Actions" : "Gweithredoedd",
+    "Disabled" : "Disabled",
     "Edit" : "Golygu",
     "Previous" : "Blaenorol",
     "Next" : "Nesaf",
