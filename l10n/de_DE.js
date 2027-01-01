@@ -127,7 +127,7 @@ OC.L10N.register(
     "Sort by number of groups or teams that have access to this folder" : "Sortieren nach Anzahl der Gruppen oder Teams, die Zugriff auf diesen Ordner haben",
     "Rename \"{mountPoint}\"" : "\"{mountPoint}\" umbenennen",
     "Pagination of team folders" : "Mehrseitige Liste von Team-Ordnern",
-    "Other …" : "Andere…",
+    "Other …" : "Andere …",
     "sorted descending" : "Absteigend sortiert",
     "sorted ascending" : "Aufsteigend sortiert",
     "Team folder" : "Team-Ordner",
