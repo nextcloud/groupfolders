@@ -438,4 +438,19 @@ class RuleManager {
 
 		$this->eventDispatcher->dispatchTyped(Operation::AclRuleDeleted->event($logMessage, $params));
 	}
+
+	/**
+	 * Delete all ACL rules attached to the given file ids, e.g. when the
+	 * entries are removed together with their folder.
+	 *
+	 * @param int[] $fileIds
+	 */
+	public function deleteAllRulesForFileIds(array $fileIds): void {
+		foreach (array_chunk($fileIds, 1000) as $chunk) {
+			$query = $this->connection->getQueryBuilder();
+			$query->delete('group_folders_acl')
+				->where($query->expr()->in('fileid', $query->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			$query->executeStatement();
+		}
+	}
 }

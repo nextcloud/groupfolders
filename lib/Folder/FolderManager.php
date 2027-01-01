@@ -1132,6 +1132,11 @@ class FolderManager {
 				->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 			$query->executeStatement();
 
+			$query = $this->connection->getQueryBuilder();
+			$query->delete('group_folders_trash')
+				->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
+			$query->executeStatement();
+
 			$this->connection->commit();
 
 			$this->invalidateFolderAclCache($folderId);
