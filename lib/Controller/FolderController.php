@@ -336,7 +336,7 @@ class FolderController extends OCSController {
 	public function removeFolder(int $id): DataResponse {
 		$folder = $this->checkedGetFolder($id);
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamFolder()) {
 			throw new OCSForbiddenException('This folder belongs to a team and cannot be deleted directly; unlink it from its team first');
 		}
 
@@ -391,7 +391,7 @@ class FolderController extends OCSController {
 	public function addGroup(int $id, string $group): DataResponse {
 		$folder = $this->checkedGetFolder($id);
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamFolder()) {
 			throw new OCSForbiddenException('This folder belongs to a team and cannot be shared with other groups; unlink it from its team first');
 		}
 
@@ -425,7 +425,7 @@ class FolderController extends OCSController {
 
 		// The owning team's access cannot be removed independently; the folder
 		// must be unlinked from its team first.
-		if ($folder->isTeamSpace() && count($folder->groups) === 1 && array_key_exists($group, $folder->groups)) {
+		if ($folder->isTeamFolder() && count($folder->groups) === 1 && array_key_exists($group, $folder->groups)) {
 			throw new OCSForbiddenException('This team folder belongs to this team and its access cannot be removed independently; unlink the team folder from the team first');
 		}
 
@@ -455,7 +455,7 @@ class FolderController extends OCSController {
 		$folder = $this->checkedGetFolder($id);
 
 		// The owning team's permissions on a team folder are fixed.
-		if ($folder->isTeamSpace() && count($folder->groups) === 1 && array_key_exists($group, $folder->groups)) {
+		if ($folder->isTeamFolder() && count($folder->groups) === 1 && array_key_exists($group, $folder->groups)) {
 			throw new OCSForbiddenException('This team folder belongs to this team and its permissions cannot be changed independently; unlink the team folder from the team first');
 		}
 
@@ -485,7 +485,7 @@ class FolderController extends OCSController {
 	public function setManageACL(int $id, string $mappingType, string $mappingId, bool $manageAcl): DataResponse {
 		$folder = $this->checkedGetFolder($id);
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamFolder()) {
 			throw new OCSForbiddenException('This folder belongs to a team and its ACL management cannot be changed independently; unlink it from its team first');
 		}
 
@@ -537,7 +537,7 @@ class FolderController extends OCSController {
 	public function setACL(int $id, bool $acl): DataResponse {
 		$folder = $this->checkedGetFolder($id);
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamFolder()) {
 			throw new OCSForbiddenException('This folder belongs to a team and its advanced permissions cannot be changed independently; unlink it from its team first');
 		}
 
@@ -568,7 +568,7 @@ class FolderController extends OCSController {
 
 		$folder = $this->checkedGetFolder($id);
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamFolder()) {
 			throw new OCSForbiddenException('This folder belongs to a team and cannot be renamed; unlink it from its team first');
 		}
 

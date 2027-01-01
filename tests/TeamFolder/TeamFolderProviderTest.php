@@ -7,28 +7,28 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GroupFolders\Tests\TeamSpace;
+namespace OCA\GroupFolders\Tests\TeamFolder;
 
-use OCA\GroupFolders\TeamSpace\TeamSpaceProvider;
-use OCA\GroupFolders\TeamSpace\TeamSpaceService;
+use OCA\GroupFolders\TeamFolder\TeamFolderProvider;
+use OCA\GroupFolders\TeamFolder\TeamFolderService;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\Teams\TeamFolder;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-class TeamSpaceProviderTest extends TestCase {
-	private TeamSpaceService&MockObject $service;
+class TeamFolderProviderTest extends TestCase {
+	private TeamFolderService&MockObject $service;
 	private IURLGenerator&MockObject $urlGenerator;
-	private TeamSpaceProvider $provider;
+	private TeamFolderProvider $provider;
 
 	#[\Override]
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->service = $this->createMock(TeamSpaceService::class);
+		$this->service = $this->createMock(TeamFolderService::class);
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
-		$this->provider = new TeamSpaceProvider(
+		$this->provider = new TeamFolderProvider(
 			$this->service,
 			$this->createMock(IL10N::class),
 			$this->urlGenerator,
@@ -37,7 +37,7 @@ class TeamSpaceProviderTest extends TestCase {
 
 	public function testGetSharedWithReturnsAllFoldersAssignedToTeam(): void {
 		$this->service->expects($this->once())
-			->method('getTeamSpaceForCircle')
+			->method('getTeamFolderForCircle')
 			->with('team-1')
 			->willReturn(new TeamFolder(42, 'Engineering'));
 		$this->service->expects($this->once())
@@ -78,10 +78,10 @@ class TeamSpaceProviderTest extends TestCase {
 	public function testLinkTeamFolderLinksAndReturnsFolder(): void {
 		$folder = new TeamFolder(42, 'Engineering');
 		$this->service->expects($this->once())
-			->method('linkExistingTeamSpace')
+			->method('linkExistingTeamFolder')
 			->with('team-1', 42);
 		$this->service->expects($this->once())
-			->method('getTeamSpaceForCircle')
+			->method('getTeamFolderForCircle')
 			->with('team-1')
 			->willReturn($folder);
 
@@ -91,7 +91,7 @@ class TeamSpaceProviderTest extends TestCase {
 	public function testUpdateTeamFolderQuotaDelegatesToService(): void {
 		$folder = new TeamFolder(42, 'Engineering');
 		$this->service->expects($this->once())
-			->method('updateTeamSpaceQuota')
+			->method('updateTeamFolderQuota')
 			->with('team-1', 1024)
 			->willReturn($folder);
 

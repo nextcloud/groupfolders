@@ -24,7 +24,7 @@ import { Api } from '../services/api.ts'
 import { reportApiError } from '../services/apiError.ts'
 import { useFoldersStore } from '../store/folders.ts'
 import { useGroupsStore } from '../store/groups.ts'
-import { isTeamSpace, quotaPresets } from '../utils/folder.ts'
+import { isTeamFolder, quotaPresets } from '../utils/folder.ts'
 import { checkAppsInstalled, isAdminNextcloud } from '../utils/initialState.ts'
 
 type SortKey = 'mount_point' | 'quota' | 'groups' | 'acl'
@@ -80,7 +80,7 @@ const sortColumns: SortColumn[] = [
 const lastPage = computed(() => Math.max(0, Math.ceil(foldersStore.totalFolders / pageSize) - 1))
 
 const pageFolders = computed(() => foldersStore.folders
-	.filter((folder) => !isTeamSpace(folder))
+	.filter((folder) => !isTeamFolder(folder))
 	.sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0)))
 
 const emptyMessage = computed(() => searchTerm.value

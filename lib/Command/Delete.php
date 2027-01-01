@@ -33,7 +33,7 @@ class Delete extends FolderCommand {
 			return -1;
 		}
 
-		if ($folder->isTeamSpace()) {
+		if ($folder->isTeamFolder()) {
 			$output->writeln('<error>This folder belongs to a team and cannot be deleted directly; unlink it from its team first.</error>');
 			return ExitCode::Failure;
 		}

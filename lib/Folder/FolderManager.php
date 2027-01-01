@@ -77,6 +77,14 @@ class FolderManager {
 	/** @var array<string, bool> $isSubAdminCache */
 	private array $isSubAdminCache = [];
 
+	/**
+	 * Per-request cache of {@see getTeamFolderByCircleId()}, keyed by circle id.
+	 * Cleared by every method that writes `group_folders` or `group_folders_groups`.
+	 *
+	 * @var array<string, ?FolderDefinition>
+	 */
+	private array $teamFolderByCircleCache = [];
+
 	public function __construct(
 		private readonly IDBConnection $connection,
 		private readonly IGroupManager $groupManager,
@@ -972,7 +980,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function addApplicableGroup(int $folderId, string $groupId): void {
-		$this->assertNotTeamSpace($folderId, 'sharing');
+		$this->assertNotTeamFolder($folderId, 'sharing');
 
 		$query = $this->connection->getQueryBuilder();
 
@@ -989,6 +997,7 @@ class FolderManager {
 				'permissions' => $query->createNamedParameter(Constants::PERMISSION_ALL),
 			]);
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::GroupAccessGranted->event('The group "%s" was given access to the groupfolder with id %d', ['groupId' => $groupId, 'folderId' => $folderId]));
 	}
@@ -1022,6 +1031,7 @@ class FolderManager {
 				),
 			);
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::GroupAccessRevoked->event('The group "%s" was revoked access to the groupfolder with id %d', ['groupId' => $groupId, 'folderId' => $folderId]));
 	}
@@ -1031,7 +1041,7 @@ class FolderManager {
 	 */
 	public function setGroupPermissions(int $folderId, string $groupId, int $permissions): void {
 		// The owning team's permissions on a team folder are fixed; they must
-		// not be lowered or removed independently of the team-space link.
+		// not be lowered or removed independently of the team folder link.
 		if ($this->isSoleMappingOfTeamFolder($folderId, $groupId)) {
 			throw new Exception(
 				'This team folder belongs to this team and its permissions cannot be changed independently; '
@@ -1064,7 +1074,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function setManageACL(int $folderId, string $type, string $id, bool $manageAcl): void {
-		$this->assertNotTeamSpace($folderId, 'ACL management');
+		$this->assertNotTeamFolder($folderId, 'ACL management');
 
 		$query = $this->connection->getQueryBuilder();
 
@@ -1103,7 +1113,7 @@ class FolderManager {
 		// The owning app is responsible for unlinking the team folder from its team
 		// before deleting it.
 		$folder = $this->getFolder($folderId);
-		if ($folder !== null && $folder->isTeamSpace()) {
+		if ($folder !== null && $folder->isTeamFolder()) {
 			throw new Exception('This team folder belongs to a team and cannot be deleted directly; unlink it from its team first');
 		}
 
@@ -1135,6 +1145,7 @@ class FolderManager {
 			$this->connection->commit();
 
 			$this->invalidateFolderAclCache($folderId);
+			$this->teamFolderByCircleCache = [];
 
 			$this->eventDispatcher->dispatchTyped(Operation::FolderDeleted->event('The groupfolder with id %d was removed', ['folderId' => $folderId]));
 
@@ -1155,6 +1166,7 @@ class FolderManager {
 			->set('quota', $query->createNamedParameter($quota))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::QuotaUpdated->event('The quota for groupfolder with id %d was set to %d bytes', ['folderId' => $folderId, 'quota' => $quota]));
 	}
@@ -1172,6 +1184,7 @@ class FolderManager {
 			->set('options', $query->createNamedParameter(json_encode($options, JSON_THROW_ON_ERROR)))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::FolderOptionsUpdated->event('The options for groupfolder with id %d were updated', ['folderId' => $folderId]));
 	}
@@ -1182,7 +1195,7 @@ class FolderManager {
 	public function renameFolder(int $folderId, string $newMountPoint): void {
 		// Prevent renaming of team folders (folders that belong to a team).
 		$folder = $this->getFolder($folderId);
-		if ($folder !== null && $folder->isTeamSpace()) {
+		if ($folder !== null && $folder->isTeamFolder()) {
 			throw new Exception('This team folder belongs to a team and cannot be renamed; unlink it from its team first');
 		}
 
@@ -1192,6 +1205,7 @@ class FolderManager {
 			->set('mount_point', $query->createNamedParameter($newMountPoint))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$this->eventDispatcher->dispatchTyped(Operation::FolderRenamed->event('The groupfolder with id %d was renamed to "%s"', ['folderId' => $folderId, 'mountPoint' => $newMountPoint]));
 
@@ -1257,6 +1271,7 @@ class FolderManager {
 			$query->andWhere($query->expr()->notIn('folder_id', $query->createNamedParameter($teamFolderIds, IQueryBuilder::PARAM_INT_ARRAY)));
 		}
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		$query = $this->connection->getQueryBuilder();
 		$query->delete('group_folders_acl')
@@ -1312,6 +1327,55 @@ class FolderManager {
 	}
 
 	/**
+	 * Look up the first team folder that belongs to the given team with a
+	 * single query and without touching the file cache or storage. The result
+	 * is cached for the rest of the request.
+	 *
+	 * @throws Exception
+	 */
+	public function getTeamFolderByCircleId(string $circleId): ?FolderDefinition {
+		if ($circleId === '') {
+			return null;
+		}
+		if (array_key_exists($circleId, $this->teamFolderByCircleCache)) {
+			return $this->teamFolderByCircleCache[$circleId];
+		}
+
+		$query = $this->connection->getQueryBuilder();
+		$query->select('f.folder_id', 'f.mount_point', 'f.quota', 'f.acl', 'f.acl_default_no_permission', 'f.storage_id', 'f.root_id', 'f.options', 'f.managed_by')
+			->from('group_folders', 'f')
+			->innerJoin('f', 'group_folders_groups', 'g', $query->expr()->eq('f.folder_id', 'g.folder_id'))
+			->where($query->expr()->eq('f.managed_by', $query->createNamedParameter(FolderDefinition::MANAGED_BY_TEAMS)))
+			->andWhere($query->expr()->eq('g.circle_id', $query->createNamedParameter($circleId)))
+			->orderBy('f.folder_id', 'ASC')
+			->setMaxResults(1);
+		$result = $query->executeQuery();
+		/** @var array{folder_id: int|string, mount_point: string, quota: int|string, acl: bool, acl_default_no_permission: bool, storage_id: int|string, root_id: int|string, options: string, managed_by: string}|false $row */
+		$row = $result->fetch();
+		$result->closeCursor();
+
+		return $this->teamFolderByCircleCache[$circleId] = $row === false ? null : $this->rowToFolder($row);
+	}
+
+	/**
+	 * @return list<FolderDefinition>
+	 * @throws Exception
+	 */
+	public function getTeamFolders(): array {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('folder_id', 'mount_point', 'quota', 'acl', 'acl_default_no_permission', 'storage_id', 'root_id', 'options', 'managed_by')
+			->from('group_folders')
+			->where($query->expr()->eq('managed_by', $query->createNamedParameter(FolderDefinition::MANAGED_BY_TEAMS)))
+			->orderBy('folder_id', 'ASC');
+
+		$result = $query->executeQuery();
+		/** @var list<array{folder_id: int|string, mount_point: string, quota: int|string, acl: bool, acl_default_no_permission: bool, storage_id: int|string, root_id: int|string, options: string, managed_by: string}> $rows */
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		return array_map($this->rowToFolder(...), $rows);
+	}
+
+	/**
 	 * Flag a folder as a team folder by setting `managed_by` to teams. The
 	 * owning team is the folder's applicable mapping, which must be added
 	 * beforehand.
@@ -1341,6 +1405,7 @@ class FolderManager {
 			->set('managed_by', $query->createNamedParameter($managedBy))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 	}
 
 	/**
@@ -1374,7 +1439,7 @@ class FolderManager {
 	 * Team folders are meant to host the team-specific apps and data of their
 	 * owning team: they must not be shared with other teams/groups, have their
 	 * permissions or ACL management changed, or have their quota altered
-	 * independently of the team-space policy. The owning team's access can
+	 * independently of the team folder policy. The owning team's access can
 	 * only be removed by unlinking the folder from its team first (which
 	 * resets `managed_by` to groupfolders).
 	 *
@@ -1387,7 +1452,7 @@ class FolderManager {
 	 *                          operation, used in the exception message.
 	 * @throws Exception When the folder belongs to a team.
 	 */
-	private function assertNotTeamSpace(int $folderId, string $operation): void {
+	private function assertNotTeamFolder(int $folderId, string $operation): void {
 		if ($this->isTeamFolder($folderId)) {
 			throw new Exception(
 				'This team folder belongs to a team and its ' . $operation
@@ -1400,7 +1465,7 @@ class FolderManager {
 	 * Whether the folder is managed by teams.
 	 *
 	 * Lighter than {@see getFolder()} (no filecache join), used by the
-	 * team-space guards. Returns false if the folder does not exist.
+	 * team folder guards. Returns false if the folder does not exist.
 	 *
 	 * @throws Exception
 	 */
@@ -1447,7 +1512,7 @@ class FolderManager {
 	 * @throws Exception
 	 */
 	public function setFolderACL(int $folderId, bool $acl): void {
-		$this->assertNotTeamSpace($folderId, 'advanced permissions');
+		$this->assertNotTeamFolder($folderId, 'advanced permissions');
 
 		$query = $this->connection->getQueryBuilder();
 
@@ -1455,6 +1520,7 @@ class FolderManager {
 			->set('acl', $query->createNamedParameter((int)$acl, IQueryBuilder::PARAM_INT))
 			->where($query->expr()->eq('folder_id', $query->createNamedParameter($folderId)));
 		$query->executeStatement();
+		$this->teamFolderByCircleCache = [];
 
 		if ($acl === false) {
 			$query = $this->connection->getQueryBuilder();

@@ -26,6 +26,6 @@ export const quotaPresets: Record<string, number> = {
  *
  * @param folder - Folder to check
  */
-export function isTeamSpace(folder: Folder): boolean {
+export function isTeamFolder(folder: Folder): boolean {
 	return folder.managed_by === 'teams'
 }
