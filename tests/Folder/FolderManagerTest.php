@@ -15,9 +15,12 @@ use OCA\GroupFolders\Folder\FolderDefinitionWithPermissions;
 use OCA\GroupFolders\Folder\FolderManager;
 use OCA\GroupFolders\Mount\FolderStorageManager;
 use OCA\GroupFolders\ResponseDefinitions;
+use OCA\GroupFolders\Versions\GroupVersionEntity;
+use OCA\GroupFolders\Versions\GroupVersionsMapper;
 use OCP\Constants;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\Cache\ICacheEntry;
 use OCP\Files\FileInfo;
 use OCP\Files\IMimeTypeLoader;
 use OCP\IAppConfig;
@@ -921,5 +924,99 @@ class FolderManagerTest extends TestCase {
 
 		// No exception thrown — the folder is a regular group folder again.
 		$this->addToAssertionCount(1);
+	}
+
+	public function testDeleteStoragesForFolderDeletesVersionRows(): void {
+		$this->config->expects($this->any())
+			->method('getSystemValueInt')
+			->with('groupfolders.quota.default', FileInfo::SPACE_UNLIMITED)
+			->willReturn(FileInfo::SPACE_UNLIMITED);
+
+		$folderId = $this->manager->createFolder('foo');
+		$folder = $this->manager->getFolder($folderId);
+		$this->assertNotNull($folder);
+
+		// a file that was uploaded once: it is in the cache of the files
+		// storage, its version rows have no physical version files yet
+		$filesStorage = $this->folderStorageManager->getBaseStorageForFolder($folder->id, $folder->useSeparateStorage(), $folder, null, false, 'files');
+		$filesStorage->file_put_contents('once.txt', 'content');
+		$filesStorage->getScanner()->scan('');
+		$cacheEntry = $filesStorage->getCache()->get('once.txt');
+		$this->assertNotFalse($cacheEntry);
+		$onceFileId = (int)$cacheEntry->getId();
+
+		// a file that was overwritten and then removed: its cache entry is
+		// gone, the top-level entry of the versions storage is named by its
+		// file id
+		$versionsStorage = $this->folderStorageManager->getBaseStorageForFolder($folder->id, $folder->useSeparateStorage(), $folder, null, false, 'versions');
+		$versionsStorage->mkdir((string)$onceFileId);
+		$versionsStorage->file_put_contents($onceFileId . '/1234567890', 'old content');
+		$removedFileId = $onceFileId + 100000;
+		$versionsStorage->mkdir((string)$removedFileId);
+		$versionsStorage->file_put_contents($removedFileId . '/1234567891', 'older content');
+		$versionsStorage->getScanner()->scan('');
+
+		$mapper = Server::get(GroupVersionsMapper::class);
+		foreach ([$onceFileId, $removedFileId] as $fileId) {
+			$entity = new GroupVersionEntity();
+			$entity->setFileId($fileId);
+			$entity->setTimestamp(1234567890);
+			$entity->setSize(7);
+			$entity->setMimetype(1);
+			$entity->setMetadata('{}');
+			$mapper->insert($entity);
+		}
+
+		$this->assertCount(1, $mapper->findAllVersionsForFileId($onceFileId));
+		$this->assertCount(1, $mapper->findAllVersionsForFileId($removedFileId));
+
+		$this->folderStorageManager->deleteStoragesForFolder($folder);
+
+		$this->assertCount(0, $mapper->findAllVersionsForFileId($onceFileId));
+		$this->assertCount(0, $mapper->findAllVersionsForFileId($removedFileId));
+	}
+
+	public function testDeleteStoragesForFolderKeepsVersionRowsOfOtherRootJailFolders(): void {
+		$folderA = new FolderDefinition(990000001, 'legacy-a', FileInfo::SPACE_UNLIMITED, false, false, 0, 0, []);
+		$folderB = new FolderDefinition(990000002, 'legacy-b', FileInfo::SPACE_UNLIMITED, false, false, 0, 0, []);
+
+		$createFile = function (FolderDefinition $folder, string $name): int {
+			$storage = $this->folderStorageManager->getBaseStorageForFolder($folder->id, false, $folder, null, false, 'files');
+			$parent = dirname($name);
+			if ($parent !== '.') {
+				$storage->mkdir($parent);
+				$storage->getCache()->put($parent, ['size' => 0, 'mtime' => 1234567890, 'mimetype' => ICacheEntry::DIRECTORY_MIMETYPE]);
+			}
+			$storage->file_put_contents($name, 'content');
+			$storage->getCache()->put($name, ['size' => 7, 'mtime' => 1234567890, 'mimetype' => 'text/plain']);
+			$cacheEntry = $storage->getCache()->get($name);
+			$this->assertNotFalse($cacheEntry);
+
+			return (int)$cacheEntry->getId();
+		};
+		$fileIdA = $createFile($folderA, 'sub/a.txt');
+		$fileIdB = $createFile($folderB, 'b.txt');
+
+		$mapper = Server::get(GroupVersionsMapper::class);
+		$insertVersion = function (int $fileId) use ($mapper): void {
+			$entity = new GroupVersionEntity();
+			$entity->setFileId($fileId);
+			$entity->setTimestamp(1234567890);
+			$entity->setSize(7);
+			$entity->setMimetype(1);
+			$entity->setMetadata('{}');
+			$mapper->insert($entity);
+		};
+		$insertVersion($fileIdA);
+		$insertVersion($fileIdB);
+
+		try {
+			$this->folderStorageManager->deleteStoragesForFolder($folderA);
+
+			$this->assertCount(0, $mapper->findAllVersionsForFileId($fileIdA));
+			$this->assertCount(1, $mapper->findAllVersionsForFileId($fileIdB));
+		} finally {
+			$this->folderStorageManager->deleteStoragesForFolder($folderB);
+		}
 	}
 }
