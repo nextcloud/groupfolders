@@ -39,7 +39,7 @@
     "react-select": "^5.10.2",
     "vue": "^3.5.47",
     "vue-material-design-icons": "^5.3.2",
-    "webdav": "^5.8.0"
+    "webdav": "^5.12.1"
   },
   "devDependencies": {
     "@babel/preset-react": "^7.27.1",
